@@ -36,7 +36,15 @@ export interface Membership {
   clubId?: string;
   /** League the role belongs to (league_admin only). */
   leagueId?: string;
+  /**
+   * Free Toppa Live seat for paid games (coach or club_admin only). Each club gives out at
+   * most 5; the database enforces the cap.
+   */
+  liveSeat?: boolean;
 }
+
+/** Most free Toppa Live seats a club can hand to its coaches and admins. */
+export const MAX_FREE_LIVE_SEATS_PER_CLUB = 5;
 
 export interface Person {
   memberships: Membership[];
@@ -107,8 +115,9 @@ export function can(person: Person | null, action: Action, game: Game): boolean 
         const bought =
           has(person?.purchasedFixtureIds, game.fixtureId) ||
           has(person?.purchasedDownloadFixtureIds, game.fixtureId);
-        // OPEN (Toppa to confirm): do client clubs' players and parents watch free?
-        return bought || any((m) => isClubStaff(m) && inClient(m));
+        // A client club's coaches and admins holding one of its 5 free seats watch free;
+        // everyone else (players, parents, other staff) buys a pass.
+        return bought || any((m) => isClubStaff(m) && inClient(m) && m.liveSeat === true);
       }
       if (game.visibility === "club") return any((m) => m.clubId !== undefined && inClient(m));
       return any((m) => isClubStaff(m) && inClient(m)); // private

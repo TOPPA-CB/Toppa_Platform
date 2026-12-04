@@ -8,7 +8,7 @@ import { can, type Action, type Game, type Person, type Role, type Visibility } 
  */
 
 type PersonJson = {
-  memberships: { role: Role; clubId?: string; leagueId?: string }[];
+  memberships: { role: Role; clubId?: string; leagueId?: string; liveSeat?: boolean }[];
   leagueIds?: string[];
   purchasedFixtureIds?: string[];
   purchasedDownloadFixtureIds?: string[];
