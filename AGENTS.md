@@ -82,11 +82,12 @@ A pull request that breaks one of these is not merged.
 | Clubs, teams | Branding, package, hours, download limit, revenue share %. Each club has one Super Admin, who manages members, seats, sharing and storage (`can_manage_club()`). | Platform |
 | People and roles | `memberships`: one row per role; free Toppa Live seats and the Super Admin flag live here. | Platform |
 | Players | One player ID for life; first and last name only, plus school and team. No birth dates, photos or contact details. | Platform |
-| Jobs, crew, grounds, venue aliases | Monday, via the separate ops engine. Store only the Monday item ID and ground code. | Monday |
+| Contractor tasks | `tasks` inside an event (fixture): type (filming or analysis), assignment, status history, ratings, availability. Written to Monday (and on to Deputy) with the Monday item ID kept; no pay data. | Platform |
+| Crew records, grounds, venue aliases | Monday, via the separate ops engine (`TOPPA-CB/monday_scheduling`). Store only the Monday item ID and ground code. | Monday |
 | Shifts, staff | Deputy. Read-only. | Deputy |
 | Video files | `assets`: role (programme, clean, camera original, extra angle, ref audio), match-clock offset, duration. Bytes in Bunny, keyed by fixture and asset ID. | Platform |
 | Analysis | `analysis_clips`: one row per Sportscode code, owned by one club; replaced as a set on re-import. | Platform |
-| Hub collaboration | `playlists` and `playlist_items` (clip in/out on the match clock), `clip_drawings` (telestrator, JSON per clip), `chat_messages` (per club team, optionally per game; removal is a new event, never an edit), `watch_progress`. Each row belongs to one club; never visible through a share. | Platform |
+| Hub collaboration | `playlists` and `playlist_items` (clip in/out on the match clock), `clip_drawings` (telestrator, JSON per clip), `chat_messages` (per club team, optionally per game; removal hides the message and is a new event, never an edit; hidden messages are kept privately for 12 months), `watch_progress`. Each row belongs to one club; never visible through a share. | Platform |
 | Shares | `fixture_shares`: which clubs or leagues may review a game (footage only, never codes). | Platform |
 | Access | `entitlements`: who bought which game (passes expand to games; a paid download writes a `watch` and a `download` row). | Platform |
 | Access codes | `access_codes` (kind, discount, use limit, expiry, batch, grants download) and `code_redemptions`; a redemption writes `entitlements` rows. | Platform |
