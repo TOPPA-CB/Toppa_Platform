@@ -7,17 +7,25 @@ import matrix from "../test/policy-matrix.json";
 import { ACTIONS, ROLES, VISIBILITIES, type Action, type Role } from "./access";
 
 /**
- * Runs the shared policy matrix against the real rules: the Postgres function public.can()
- * from supabase/migrations, in an in-memory Postgres (PGlite). There is no second copy.
+ * Runs the shared policy matrix against the real rules in an in-memory Postgres (PGlite):
+ * public.can() for every action, and row-level security on fixtures, checked as the same
+ * database roles Supabase uses (anon, authenticated). For every persona and game it also
+ * proves that what RLS shows equals what can() and hub_games() allow.
  */
 
 type PersonJson = {
-  memberships: { role: Role; clubId?: string; leagueId?: string; liveSeat?: boolean }[];
+  memberships: {
+    role: Role;
+    clubId?: string;
+    leagueId?: string;
+    liveSeat?: boolean;
+    isSuperAdmin?: boolean;
+  }[];
+  aal?: "aal1" | "aal2";
   leagueIds?: string[];
   purchasedFixtureIds?: string[];
   purchasedDownloadFixtureIds?: string[];
   assignedFixtureIds?: string[];
-  withinDownloadLimit?: boolean;
 } | null;
 
 type GameJson = {
@@ -31,6 +39,8 @@ type GameJson = {
   quotaHiddenForClubIds?: string[];
   liveWindowOpen?: boolean;
   uploadWindowOpen?: boolean;
+  downloadLimitReachedForClubIds?: string[];
+  extraClubLeagues?: [string, string][];
 };
 
 const actions = matrix.actions as Action[];
@@ -46,11 +56,20 @@ const games = matrix.games as unknown as {
 }[];
 
 const MIGRATIONS = fileURLToPath(new URL("../../../supabase/migrations", import.meta.url));
-/** Stand-in for Supabase's auth.uid(), which reads the signed-in user from the request. */
+/** Stand-ins for what Supabase provides: its two API roles and auth.uid() / auth.jwt(). */
 const AUTH_STUB = `
+  create role anon nologin;
+  create role authenticated nologin;
   create schema auth;
+  create function auth.jwt() returns jsonb language sql stable as
+    $$ select coalesce(nullif(current_setting('request.jwt.claims', true), ''), '{}')::jsonb $$;
   create function auth.uid() returns uuid language sql stable as
-    $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;`;
+    $$ select nullif(auth.jwt() ->> 'sub', '')::uuid $$;
+  grant usage on schema auth to anon, authenticated;`;
+/** Supabase grants table access to its API roles; RLS then decides which rows. */
+const API_GRANTS = `
+  grant usage on schema public to anon, authenticated;
+  grant select on all tables in schema public to anon, authenticated;`;
 
 const userId = (i: number) => `00000000-0000-4000-8000-${String(i + 1).padStart(12, "0")}`;
 const personaIds = Object.fromEntries(Object.keys(personas).map((name, i) => [name, userId(i)]));
@@ -71,11 +90,21 @@ async function idFor(table: "clubs" | "leagues", code: string): Promise<string> 
   return id;
 }
 
-async function actAs(persona: string | null) {
-  await db.query(`select set_config('request.jwt.claim.sub', $1, false)`, [
-    persona ? personaIds[persona] : "",
-  ]);
+/** Become this persona exactly as a Supabase API request would: role plus JWT claims. */
+async function actAs(persona: string | null, sub?: string) {
+  await db.exec("reset role");
+  const p = persona ? personas[persona] : null;
+  const claims = p || sub ? { sub: sub ?? personaIds[persona!], aal: p?.aal ?? "aal1" } : {};
+  await db.query(`select set_config('request.jwt.claims', $1, false)`, [JSON.stringify(claims)]);
+  await db.exec(`set role ${p || sub ? "authenticated" : "anon"}`);
 }
+
+/** Back to the database owner, for seeding. */
+async function asOwner() {
+  await db.exec("reset role");
+}
+
+const baseClubLeagues: [string, string][] = [];
 
 async function seedPeople() {
   for (const [name, p] of Object.entries(personas)) {
@@ -85,34 +114,35 @@ async function seedPeople() {
       const leagueId = m.leagueId ? await idFor("leagues", m.leagueId) : null;
       await db.query(
         `insert into public.memberships
-           (user_id, role, club_id, league_id, live_seat, within_download_limit)
+           (user_id, role, club_id, league_id, live_seat, is_super_admin)
          values ($1, $2, $3, $4, $5, $6)`,
-        [
-          personaIds[name],
-          m.role,
-          clubId,
-          leagueId,
-          m.liveSeat ?? false,
-          p.withinDownloadLimit ?? true,
-        ],
+        [personaIds[name], m.role, clubId, leagueId, m.liveSeat ?? false, m.isSuperAdmin ?? false],
       );
       for (const league of p.leagueIds ?? []) {
-        if (!clubId) continue;
-        await db.query(`insert into public.club_leagues values ($1, $2) on conflict do nothing`, [
-          clubId,
-          await idFor("leagues", league),
-        ]);
+        if (m.clubId) baseClubLeagues.push([m.clubId, league]);
       }
     }
   }
 }
 
 /** Fresh game rows for one matrix game. Returns the fixture uuid standing in for "f1". */
-async function seedGame(g: GameJson): Promise<{ f1: string; ownerClub: string | null }> {
+async function seedGame(
+  g: GameJson,
+): Promise<{ f1: string; f2: string; ownerClub: string | null }> {
+  await asOwner();
   await db.exec(
     `truncate public.fixture_clients, public.fixture_shares, public.entitlements,
-              public.operator_assignments, public.fixtures`,
+              public.operator_assignments, public.fixtures, public.club_leagues`,
   );
+  for (const [club, league] of [...baseClubLeagues, ...(g.extraClubLeagues ?? [])]) {
+    await db.query(`insert into public.club_leagues values ($1, $2) on conflict do nothing`, [
+      await idFor("clubs", club),
+      await idFor("leagues", league),
+    ]);
+  }
+  await db.query(`update public.clubs set within_download_limit = not (code = any($1))`, [
+    g.downloadLimitReachedForClubIds ?? [],
+  ]);
   const insertFixture = async () => {
     const live = g.liveWindowOpen
       ? `now() - interval '1 hour', now() + interval '1 hour'`
@@ -148,8 +178,10 @@ async function seedGame(g: GameJson): Promise<{ f1: string; ownerClub: string | 
     ]);
   }
   for (const [name, p] of Object.entries(personas)) {
+    // A paid download includes watching, so checkout writes both rows.
     const grants: [string[] | undefined, string][] = [
       [p?.purchasedFixtureIds, "watch"],
+      [p?.purchasedDownloadFixtureIds, "watch"],
       [p?.purchasedDownloadFixtureIds, "download"],
     ];
     for (const [list, kind] of grants) {
@@ -168,7 +200,19 @@ async function seedGame(g: GameJson): Promise<{ f1: string; ownerClub: string | 
     }
   }
   const ownerClub = g.analysisOwnerClubId ? await idFor("clubs", g.analysisOwnerClubId) : null;
-  return { f1, ownerClub };
+  return { f1, f2: fixtures.f2!, ownerClub };
+}
+
+async function hubGameIds(): Promise<Set<string>> {
+  const { rows } = await db.query<{ fixture_id: string }>(
+    `select fixture_id from public.hub_games()`,
+  );
+  return new Set(rows.map((r) => r.fixture_id));
+}
+
+async function visibleFixtureIds(): Promise<string[]> {
+  const { rows } = await db.query<{ id: string }>(`select id from public.fixtures`);
+  return rows.map((r) => r.id);
 }
 
 async function can(action: Action, fixture: string, ownerClub: string | null) {
@@ -188,6 +232,7 @@ beforeAll(async () => {
     .sort()) {
     await db.exec(readFileSync(join(MIGRATIONS, file), "utf8"));
   }
+  await db.exec(API_GRANTS);
   await seedPeople();
 });
 
@@ -199,9 +244,10 @@ describe("policy matrix (database rules)", () => {
   for (const g of games) {
     describe(g.name, () => {
       let f1 = "";
+      let f2 = "";
       let ownerClub: string | null = null;
       beforeAll(async () => {
-        ({ f1, ownerClub } = await seedGame(g.game));
+        ({ f1, f2, ownerClub } = await seedGame(g.game));
       });
       for (const persona of Object.keys(personas)) {
         const allowed = new Set(expand([...(g.everyone ?? []), ...(g.allow[persona] ?? [])]));
@@ -210,6 +256,15 @@ describe("policy matrix (database rules)", () => {
           const got: string[] = [];
           for (const action of actions) if (await can(action, f1, ownerClub)) got.push(action);
           expect(got).toEqual(actions.filter((a) => allowed.has(a)));
+
+          // Row-level security shows exactly the games can() or the Hub list allow.
+          const listed = personas[persona] ? await hubGameIds() : new Set<string>();
+          const expected: string[] = [];
+          for (const f of [f1, f2]) {
+            if ((await can("watch", f, null)) || (await can("review", f, null)) || listed.has(f))
+              expected.push(f);
+          }
+          expect((await visibleFixtureIds()).sort()).toEqual(expected.sort());
         });
       }
     });
@@ -217,6 +272,8 @@ describe("policy matrix (database rules)", () => {
 });
 
 describe("database guards", () => {
+  beforeAll(asOwner);
+
   it("turns on row-level security for every table", async () => {
     const { rows } = await db.query<{ relname: string }>(
       `select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
@@ -252,6 +309,26 @@ describe("database guards", () => {
     ).rejects.toThrow();
   });
 
+  it("lets only the club's Super Admin, or Toppa staff with MFA, manage the club", async () => {
+    await seedGame(games[0]!.game);
+    const spx = await idFor("clubs", "spx");
+    const kws = await idFor("clubs", "kws");
+    const manages = async (persona: string, club: string) => {
+      await actAs(persona);
+      const { rows } = await db.query<{ ok: boolean }>(`select public.can_manage_club($1) as ok`, [
+        club,
+      ]);
+      return rows[0]!.ok;
+    };
+    expect(await manages("home_super_admin_no_seat", spx)).toBe(true);
+    expect(await manages("home_super_admin_no_seat", kws)).toBe(false);
+    expect(await manages("home_admin", spx)).toBe(false);
+    expect(await manages("home_coach", spx)).toBe(false);
+    expect(await manages("toppa_staff", kws)).toBe(true);
+    expect(await manages("toppa_staff_aal1", kws)).toBe(false);
+    await asOwner();
+  });
+
   it("allows exactly one Super Admin per club", async () => {
     const club = await idFor("clubs", "superadmin");
     const add = (i: number) =>
@@ -282,6 +359,29 @@ describe("Analysis Hub list", () => {
     await actAs("away_coach");
     const { rows } = await db.query(`select * from public.hub_games()`);
     expect(rows).toEqual([{ fixture_id: f1, locked: false }]);
+  });
+
+  it("judges a coach of two clubs club by club (one locked, one not)", async () => {
+    const g = games.find((x) => x.name === "club, both teams are clients, home analysis")!;
+    const { f1 } = await seedGame({ ...g.game, quotaHiddenForClubIds: ["spx"] });
+    const dual = userId(980);
+    for (const club of ["spx", "kws"]) {
+      await db.query(
+        `insert into public.memberships (user_id, role, club_id) values ($1, 'coach', $2)`,
+        [dual, await idFor("clubs", club)],
+      );
+    }
+    const spx = await idFor("clubs", "spx");
+    const kws = await idFor("clubs", "kws");
+    await actAs(null, dual);
+    expect(await can("read_analysis", f1, spx)).toBe(false);
+    expect(await can("write_analysis", f1, spx)).toBe(false);
+    expect(await can("read_analysis", f1, kws)).toBe(true);
+    expect(await can("write_analysis", f1, kws)).toBe(true);
+    const { rows } = await db.query(`select * from public.hub_games()`);
+    expect(rows).toEqual([{ fixture_id: f1, locked: false }]);
+    await asOwner();
+    await db.query(`delete from public.memberships where user_id = $1`, [dual]);
   });
 
   it("never lists a withdrawn game", async () => {

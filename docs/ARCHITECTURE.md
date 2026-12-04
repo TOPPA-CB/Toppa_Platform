@@ -37,27 +37,28 @@ All four are separate Vercel projects. The three signed-in apps share one Supaba
 ## Sign-in
 
 - **Toppa Live and the Hub** share one cookie on the parent domain (`AUTH_COOKIE_DOMAIN=.toppa.com.au`), so a coach who also buys passes signs in once.
-- **Toppa Portal** leaves `AUTH_COOKIE_DOMAIN` empty, so its cookie is host-only and a customer session never opens it. `toppa_admin` and `toppa_staff` must reach Supabase assurance level `aal2` (a second factor) before any Portal page or route runs.
+- **Toppa Portal** leaves `AUTH_COOKIE_DOMAIN` empty, so its cookie is host-only and a customer session never opens it. `toppa_admin` and `toppa_staff` must reach Supabase assurance level `aal2` (a second factor) before any Portal page or route runs. The database enforces the same thing: without `aal2` in the sign-in token, admin and staff roles grant nothing extra anywhere.
 
 ## Access
 
-The rules are one Postgres function, `public.can(action, fixture, owner_club)`. Server code calls it through `can()` in `@toppa/auth/server`; row-level security policies call the same function; `public.hub_games()` lists a person's Hub games, including locked ones. CI runs the policy matrix against the real function in an in-memory Postgres (PGlite), so there's nothing to keep in sync.
+The rules are one Postgres function, `public.can(action, fixture, owner_club)`. Server code calls it through `can()` in `@toppa/auth/server`. For speed on long lists, row-level security on `fixtures` and `public.hub_games()` use set-based versions of the same rules (one query per page, not one check per game); `public.can_manage_club()` covers the Super Admin's club settings. CI runs the policy matrix in an in-memory Postgres (PGlite) as Supabase's own `anon` and `authenticated` roles, and for every persona and game proves that what row-level security shows equals what `can()` and `hub_games()` allow, so the set-based versions can't drift.
 
 ## Video
 
 - **Upload:** the browser uploads straight to Bunny with a short-lived token from a Portal route. Raw camera `_Part` files land in Bunny Storage under `raw/{fixture_id}/`. Vercel never handles video bytes.
-- **Join:** an ffmpeg worker on Bunny Magic Containers stitches the parts into **one file per camera angle without re-encoding** (a straight copy, so no quality loss and minutes, not hours). Only if the parts don't match (different camera settings) does it re-encode, at near-lossless quality. Started by an event; idempotent by asset ID; a failed join reruns from the raw parts.
-- **Encode for viewing:** the joined file is sent to Bunny Stream, which makes the streaming versions (up to 1080p) and keeps the uploaded file as the original ("Keep Original Files" on).
-- **Compress:** after the game is viewable, a background job on Magic Containers re-encodes the master to the plan's compressed quality and, once it passes the checks below, swaps it in for the camera original. Nobody waits for it.
-- **Check before anything is deleted:** Stream has finished encoding; the joined file's duration matches the parts within a second; a staff member hasn't flagged it. Only then does the verification period start (the plan, "Repository").
+- **Before stitching:** `ffprobe` confirms every part matches on codec, profile, resolution, frame rate, timebase, audio sample rate and channel layout, and that each part's audio and video lengths differ by under 50 ms. If not, the joiner re-encodes at near-lossless quality instead of copying, so half-time stops can't build up audio drift.
+- **Join:** an ffmpeg worker on Bunny Magic Containers stitches the parts into **one file per camera angle without re-encoding** (`ffmpeg -f concat -c copy -fflags +genpts -movflags +faststart`: no quality loss, minutes not hours). Started by an event; idempotent by asset ID; a failed join reruns from the raw parts.
+- **Master in Bunny Storage, viewing versions in Bunny Stream:** the joined master lives in Bunny Storage at `/{fixture_id}/{asset_id}.mp4` and is what coaches download. A copy goes to Bunny Stream with **"Keep Original Files" off**, so Stream holds only the 360p/720p/1080p viewing versions, with aligned keyframes. Replacing the master later never touches Stream, so there's no second encode and nothing drifts against Sportscode timings.
+- **Check before raw parts are deleted:** the video and every audio track (including the ref mic) exist and aren't silent; frames at the start, middle and end decode cleanly; the master's duration equals the sum of the parts within ±500 ms; Stream has finished encoding. Only then does the verification period start (the plan, "Repository").
+- **Compress (Stage 2b):** once real weekends are flowing, a background job re-encodes each master to the plan's compressed quality and, after the same checks, replaces it in Storage. Nobody waits for it.
 - **Storage keys** are UUID paths. Game labels are only for screens and download filenames, so relabelling never moves a file.
-- **Play:** a server route calls `can("watch")` once, then issues a signed **playback session** (`issuePlaybackSession`) lasting until 30 minutes after a live game's scheduled end, or 4 hours for a replay. Every few minutes the player swaps it for a fresh Bunny token; that swap only checks the session's signature (`verifyPlaybackSession`), never the database. A database hiccup can't cut off a paying viewer mid-game. A refund takes effect at the next press of play. Two concurrent streams per account.
+- **Play:** a server route calls `can("watch")` once, then issues a signed **playback session** (`issuePlaybackSession`, with a unique `sid` per press of play). For a live game it lasts until 3 hours after the scheduled end (rain delays, extra time), and at least 4 hours; for a replay, 4 hours. Every few minutes the player swaps it for a fresh Bunny token; that swap checks only the signature (`verifyPlaybackSession`) plus two fast lookups in a small key-value store: the account's active `sid`s (two screens at once) and a takedown flag for the game. It never touches Postgres, so a database hiccup can't cut off a paying viewer mid-game. Sessions aren't tied to an IP address (parents switch from Wi-Fi to 5G). A refund takes effect at the next press of play. The signing secret can be changed without cutting anyone off: the old one stays valid as `PLAYBACK_SESSION_SECRET_PREVIOUS` until sessions expire.
 - **Versions:** each game has assets with roles and a match-clock offset, so angles line up.
 
 ## Payments
 
 - **Checkout:** idempotency key `checkout:{user_id}:{product_id}:{attempt_id}` (`checkoutIdempotencyKey()`), so a double-click or retry never creates two charges.
-- **Webhook:** verified by signature; `event.id` recorded and any repeat skipped. A successful payment writes `ledger_entries` (integer cents: amount, GST, Stripe fee) and then `entitlements`. Refunds are new ledger rows that remove the entitlement.
+- **Webhook:** verified by signature; `event.id` recorded and any repeat skipped. A successful payment writes `ledger_entries` (integer cents: amount, GST, Stripe fee) and then `entitlements`; a paid download writes both a `watch` and a `download` row, because the download includes watching. Refunds are new ledger rows that remove the entitlement.
 - **Statements:** monthly revenue share is calculated from the ledger on net receipts.
 
 ## Integrations
