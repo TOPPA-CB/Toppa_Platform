@@ -3,10 +3,9 @@ description: Toppa platform plan and shared rulebook (always applies)
 alwaysApply: true
 ---
 
-Before changing any code, read `AGENTS.md` and `docs/PLATFORM_PLAN.md`. They are the source of truth.
+Before changing any code, read `AGENTS.md` (section 1 says where every rule lives) and `docs/PLATFORM_PLAN.md`. They are the source of truth; this file only points to them.
 
 - The old `TOPPA-CB/live` repo is a parts bin, not a reference. Don't copy its patterns.
-- Use the shared packages: `@toppa/ui` for components and tokens, `@toppa/auth` for sign-in and `can()`, `@toppa/db` for IDs and `gameLabel()`. Don't create a second version of any of them inside an app.
-- Never read server secrets in client code; never put raw Bunny IDs in pages; never call an outside API directly from an app.
+- Use the shared packages: `@toppa/ui` for components and tokens, `@toppa/auth` for sign-in and `can()`, `@toppa/db` for IDs and `gameLabel()`. Never write access rules in TypeScript: they live in the database.
 - Claim the GitHub issue with the `cursor` label, work on a `cursor/...` branch, open a draft pull request early, never push to `main`, and don't commit to `claude/...` branches.
 - Run `npm run check` before asking for review.

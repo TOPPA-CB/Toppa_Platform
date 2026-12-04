@@ -4,14 +4,20 @@ Every agent and every developer reads this file before changing code. Claude rea
 
 This is a **Next.js 16** monorepo. APIs differ from older versions: read the guide in `node_modules/next/dist/docs/` before writing Next.js code, and heed deprecation notices.
 
-## 1. What wins when things disagree
+## 1. Where each thing lives (one home per fact)
 
-1. **`docs/PLATFORM_PLAN.md`** — the agreed plan. This is the target.
-2. **This file.**
-3. `docs/ARCHITECTURE.md` and the decision records in `docs/adr/`.
-4. **The old `TOPPA-CB/live` repo is a parts bin, not a reference.** Only bring code across when it already meets these rules, and tidy it as you bring it (see `docs/SALVAGE.md`). Never copy a pattern from it because "that's how it was done".
+Every rule or decision is written in exactly **one** place. Everywhere else links to it. If you change a decision, change it in its home and nowhere else; if you find the same rule written twice, delete the copy and link to the home.
 
-If the plan is silent or unclear, stop and ask in the pull request. Don't invent product rules.
+| What | Its one home |
+|---|---|
+| What we're building, stages, product decisions, open questions | `docs/PLATFORM_PLAN.md` |
+| Who can do what to which game | `public.can()` in `supabase/migrations/20261204000100_access.sql`, proven by `packages/auth/test/policy-matrix.json` |
+| Engineering rules, data spine, product names, how Claude and Cursor work | This file |
+| How the pieces connect (video flow, sign-in, payments flow, environments) | `docs/ARCHITECTURE.md` |
+| Why a past decision was made | `docs/adr/` (history: never edited to change a rule) |
+| Code to bring across from the old repo | `docs/SALVAGE.md` |
+
+**What wins when things disagree:** the plan, then the access migration, then this file, then `ARCHITECTURE.md`. The old `TOPPA-CB/live` repo is a parts bin, not a reference: only bring code across when it already meets these rules (see `docs/SALVAGE.md`), and never copy a pattern from it because "that's how it was done". If the plan is silent or unclear, stop and ask in the pull request. Don't invent product rules.
 
 ## 2. Repo map
 
@@ -25,18 +31,18 @@ Four separately deployed apps and shared packages.
 | `apps/site` | **Site**: the public front door at `toppa.com.au` (Home, Book a demo, Help, Privacy, Terms, Toppa Academy shell). Static pages and links only | Its own Vercel project |
 | `packages/ui` | Design tokens and shared components (one design system) | — |
 | `packages/player` | The one video player (signed links, token refresh, overlays). Created in Stage 2 | — |
-| `packages/auth` | Sign-in and the one access check, `can()`, with its policy matrix | — |
+| `packages/auth` | Sign-in, `can()` (asks the database), playback sessions, the policy matrix | — |
 | `packages/db` | Shared keys, game label, generated database types | — |
 | `packages/integrations` | Every outside service, one server-only subpath each: `/bunny`, `/stripe`, `/monday`, `/ligr`, `/deputy` | — |
-| `supabase/migrations` | Every database change, in order | Supabase |
+| `supabase/migrations` | Every database change, in order, including the access rules | Supabase |
 
-Apps never call an outside API directly; they import the one subpath they need from `@toppa/integrations`. Every file there starts with `import "server-only"`, so it can't end up in a browser bundle.
+Apps never call an outside API directly; they import the one subpath they need from `@toppa/integrations`. Every file there starts with `import "server-only"`.
 
-Apps may import packages; packages never import apps; apps never import each other. **`apps/site` may import only `@toppa/ui`**: no database, sign-in, video or payments (lint-enforced, ADR 0004). Toppa Academy stays an empty shell until Toppa decides to build it.
+Apps may import packages; packages never import apps; apps never import each other. **`apps/site` may import only `@toppa/ui`**: no database, sign-in, video or payments (lint-enforced). Toppa Academy stays an empty shell until Toppa decides to build it.
 
 ## Product names
 
-Anything people see (page titles, headings, menus, emails, help text) uses the product names. Code and docs may use the short names.
+Anything people see (page titles, headings, menus, emails, help text) uses the product names, in plain Australian English (organisation, analyse, colour, centre). Code and docs may use the short names.
 
 | Product name (user-facing) | Short name in code and docs | Folder |
 |---|---|---|
@@ -46,77 +52,59 @@ Anything people see (page titles, headings, menus, emails, help text) uses the p
 | **Toppa Academy** (shell) | Academy | `apps/site/app/academy` |
 | **Toppa Score** | Score | scorer screens in `apps/staff` (Stage 3) |
 
-Toppa Portal is for Toppa staff only. It is never linked from the public site, is marked noindex, and once sign-in lands (Sprint 0) every Portal page requires a Toppa role (`toppa_admin`, `toppa_staff`, `toppa_analyst` or `operator`). Its sign-in cookie is host-only (not shared with the other apps), and `toppa_admin` and `toppa_staff` must pass a second factor (Supabase MFA, `aal2`).
-
 ## 3. Engineering rules (non-negotiable)
 
 A pull request that breaks one of these is not merged.
 
 1. **One codebase, separately deployed apps.** Shared code (UI, player, auth, database, integrations) is written once. No second video player, no second sign-in, no second design system. An error in one app must never take down another.
-2. **Access is decided in the database, once.** Row-level security mirrors `packages/auth` `can()`, and both are tested against the same `packages/auth/test/policy-matrix.json` (ADR 0005). Pages never receive data the viewer isn't allowed to have; hiding things in the browser is not access control. Deny by default.
-3. **Video only plays through a short-lived signed link** issued by the server after `can()` says yes. No public Bunny libraries or streams; no raw Bunny IDs in pages or public API responses. Live streams use Bunny token auth refreshed silently by the player, so a 90-minute game never cuts out. Each account can watch on 2 screens at once.
-4. **Every external write is idempotent; every change is recorded once, never edited.**
-   - Calls to Bunny, Stripe, Monday, Deputy and LIGR carry a key (fixture ID + action); running twice changes nothing. Stripe Checkout uses `checkout:{user_id}:{product_id}:{attempt_id}`; webhooks are skipped if their `event.id` was already processed.
-   - Payments unlock only on a verified, successful payment.
-   - `events` is **append-only** (no updates or deletes): scoring, imports, shares, takedowns, alerts.
-   - Money lives in `ledger_entries`, also append-only: integer cents for every payment, GST, Stripe fee and refund. Corrections are new rows.
-   - Who may watch or download what lives in `entitlements` (written from the ledger), not in `events`.
-   - Sportscode clips live in `analysis_clips`, not in `events`.
+2. **Access rules are written once, in the database.** `public.can()` is the only implementation. Server code asks it through `can()` from `@toppa/auth/server`; row-level security uses it too. Never re-implement a rule in TypeScript, not even "just for the UI". Changing a rule means changing the migration and the policy matrix in the same pull request. Deny by default; pages never receive data the viewer isn't allowed to have.
+3. **Video only plays through a short-lived signed link**, issued after `can("watch")` says yes. No public Bunny libraries; no raw Bunny IDs in pages or public responses. The access check happens once, when play is pressed; after that a signed playback session keeps the stream alive without touching the database (`ARCHITECTURE.md`, "Video").
+4. **Every external write is idempotent; records are never edited.** Every call to an outside service carries a key, so running it twice changes nothing (keys and webhook handling: `ARCHITECTURE.md`). `events` and `ledger_entries` are append-only; corrections are new rows. Payments unlock only on a verified, successful payment.
 5. **One master per data type.** Other systems hold only its ID (section 4).
 6. **Dry run first.** Every import, sync and data migration has a dry-run mode and a preview; production data changes need a human yes.
 7. **Small, typed, tested at the seams.** TypeScript strict (no `any`, no `@ts-ignore` without a reason). A recorded-response test for each integration. Files over 350 lines get a warning (`npm run check:size`); lint fails any file over 500. Exempt: `*.generated.ts`, `database.types.ts`, `*.test.ts`, `supabase/migrations/**`.
 
 **Dates are strings.** Servers run in UTC, where a Saturday-morning Sydney game is still Friday. Game dates are ISO `"YYYY-MM-DD"` strings in Australian local time; lint bans `getDate`, `getDay`, `getMonth`, `getFullYear` and `getHours` outside tests.
 
-**Video bytes never pass through Vercel.** Uploads go straight from the browser to Bunny; raw `_Part` files land in Bunny Storage under `raw/{fixture_id}/`; the joiner runs on Bunny Magic Containers (ADR 0003).
+**Video bytes never pass through Vercel.** Browser → Bunny uploads; joining runs on Bunny Magic Containers.
 
-**Server secrets stay on the server.** Lint blocks reading `SUPABASE_SERVICE_ROLE_KEY`, Bunny keys or Stripe secrets outside `packages/*/src/server`, `packages/integrations` and `apps/*/app/api`. The browser only sees `NEXT_PUBLIC_` variables.
+**Server secrets stay on the server.** Lint blocks reading `SUPABASE_SERVICE_ROLE_KEY`, Bunny keys, Stripe secrets or `PLAYBACK_SESSION_SECRET` outside `packages/*/src/server`, `packages/integrations` and `apps/*/app/api`. The browser only sees `NEXT_PUBLIC_` variables.
+
+**Things agents get wrong:** player names never appear on public or paid Toppa Live pages; Toppa Portal is never linked from the Site; the old Laravel coaching app is retired (don't integrate with it).
 
 ## 4. Data spine
 
 | Concern | Rule | Master |
 |---|---|---|
-| Fixtures | One `fixtures` table. Fixture ID is the key everything else carries. Each fixture lists its client clubs (one or both teams). | Platform |
-| Game label | `YYMMDD_Sport_Comp_Round_HOMEvAWAY_Grade`, generated by `gameLabel()` in `packages/db` from an ISO date string, never typed. Asset files add `[_Role][_Part]` via `assetLabel()`. For screens and download names only, never storage keys. | Platform |
+| Fixtures | One `fixtures` table. Fixture ID is the key everything else carries. `fixture_clients` lists the clubs that booked the game (one or both teams). | Platform |
+| Game label | Generated by `gameLabel()` in `packages/db` from an ISO date string, never typed; `assetLabel()` adds `[_Role][_Part]`. For screens and download names only, never storage keys. Format: the plan, "Naming". | Platform |
 | Codes | One `codes` table with aliases: schools, sports, competitions, rounds, grades, analysis terms. | Platform |
-| Clubs, teams | Branding, package, hours, revenue share % | Platform |
+| Clubs, teams | Branding, package, hours, revenue share %. Each club has one Super Admin. | Platform |
+| People and roles | `memberships`: one row per role; free Toppa Live seats and the Super Admin flag live here. | Platform |
 | Players | One player ID for life; first and last name only, plus school and team. No birth dates, photos or contact details. | Platform |
 | Jobs, crew, grounds, venue aliases | Monday, via the separate ops engine. Store only the Monday item ID and ground code. | Monday |
 | Shifts, staff | Deputy. Read-only. | Deputy |
-| Video files | `assets`: role (programme, clean, camera original, extra angle, ref audio), match-clock offset, duration. Bytes in Bunny at `/{fixture_id}/{asset_id}.mp4`. | Platform |
+| Video files | `assets`: role (programme, clean, camera original, extra angle, ref audio), match-clock offset, duration. Bytes in Bunny, keyed by fixture and asset ID. | Platform |
 | Analysis | `analysis_clips`: one row per Sportscode code, owned by one club; replaced as a set on re-import. | Platform |
-| Shares | `shares`: which clubs or leagues may review a game (footage only, never codes). | Platform |
-| Access | `entitlements`: who may watch or download which game, pass or season. | Platform |
-| Money | `ledger_entries`: append-only, integer cents (payments, GST, fees, refunds, revenue share). | Platform (Stripe is the processor) |
+| Shares | `fixture_shares`: which clubs or leagues may review a game (footage only, never codes). | Platform |
+| Access | `entitlements`: who bought which game (passes expand to games). | Platform |
+| Money | `ledger_entries`: append-only, integer cents (payments, GST, fees, refunds, revenue share). | Platform (Stripe processes) |
 | Events | Append-only log of scoring events, imports, shares, takedowns and alerts, each tied to a fixture ID. | Platform |
 
 Use the branded ID types in `packages/db/src/ids.ts`. Never store team or venue names as free text where an ID exists.
 
-## 5. Product rules agents must not break
-
-- **Visibility is set once per game:** public, paid, club, private. Every app obeys the same setting via `can()`.
-- **Hub access is per game, not per club pairing.** Only the clubs booked as clients for that game see it (sometimes just one team). Opposition or league access comes only from an explicit share; league shares reach every signed-in coach and club admin in that league's clubs. Shared viewers get footage, never the owning club's codes. Players come in Stage 5.
-- **Player names never appear on public or paid Toppa Live pages.** Names appear only in the Toppa Analysis Hub to signed-in club members. A player's opt-out hides their name and stats everywhere without removing the game.
-- **Graphics:** Toppa's own (direct) streams stay clean, with scorebugs and sponsor graphics drawn as a client-side overlay. LIGR programme feeds arrive with graphics burnt in; that's expected. Store the clean feed alongside where one exists.
-- **Free Toppa Live seats:** on paid games, each client club gives free viewing to up to 5 of its coaches and club admins (`liveSeat`, cap enforced in the database). Everyone else, including players and parents, buys a pass.
-- **Paid ad-free** removes Toppa-inserted ads and page banners only.
-- **Storage hours:** every coach-visible camera angle counts; raw `_Part` files and duplicate clean/programme feeds don't count twice. Over the limit: 7-day grace with an upgrade banner, then the club's **newest** unpinned games hide from that club in the Hub until it deletes footage or upgrades. Toppa Live buyers keep their access.
-- **Analysis:** Sportscode XML or any XML of the same shape. Clicking a code plays from its exact start with no jump-back. Re-importing an XML for the same game replaces its codes, never appends. Keep Sportscode row colours.
-- **Retired:** the old Laravel coaching app. Don't integrate with it.
-- User-facing copy is plain Australian English (organisation, analyse, colour, centre), using the product names above.
-
-## 6. How Claude and Cursor work together
+## 5. How Claude and Cursor work together
 
 - **Who does what by default:** Claude takes foundations, access, payments, the database and integrations, plus reviews. Cursor takes screens, layouts, styling and quick changes. Either can do either; the rule is **never both on the same files at once**.
 - **Tickets:** every task is a GitHub issue with a "done when" check. Label it `claude` or `cursor` when you start, so work is claimed.
-- **Branches:** `claude/<stage>-<task>` and `cursor/<stage>-<task>`. Nobody pushes to `main`.
+- **Branches:** `claude/<stage>-<task>` and `cursor/<stage>-<task>`. Nobody pushes to `main`; `main` only changes through a pull request with green checks.
 - **Open a draft pull request early** so the other side can see what you're on. Don't commit to the other tool's branch; review and comment instead.
 - **Small and often:** one task per pull request; rebase on `main` before asking for review; delete the branch after merge.
 - **Every pull request** uses the template: stage, what changed, rules touched, how it was tested, anything found that conflicts with the plan.
-- **Before asking for review run `npm run check`** (format, lint, file sizes, types, tests, build). CI runs the same and must pass before merge.
-- **When something new is decided, update this file or the plan in the same pull request**, so both tools learn it at once.
+- **Before asking for review run `npm run check`** (format, lint, file sizes, types, tests including the access rules against Postgres, build). CI runs the same.
+- **When something new is decided, change its one home (section 1) in the same pull request**, so both tools learn it at once.
 
-## 7. Safety
+## 6. Safety
 
 - Never commit `.env*` files (only `.env.example`), keys or tokens.
 - Agents never write to production databases or production Bunny/Stripe. Use staging and test mode.
