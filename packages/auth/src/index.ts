@@ -1,1 +1,1 @@
-export * from "./can";
+export * from "./access";
