@@ -86,8 +86,10 @@ A pull request that breaks one of these is not merged.
 | Shifts, staff | Deputy. Read-only. | Deputy |
 | Video files | `assets`: role (programme, clean, camera original, extra angle, ref audio), match-clock offset, duration. Bytes in Bunny, keyed by fixture and asset ID. | Platform |
 | Analysis | `analysis_clips`: one row per Sportscode code, owned by one club; replaced as a set on re-import. | Platform |
+| Hub collaboration | `playlists` and `playlist_items` (clip in/out on the match clock), `clip_drawings` (telestrator, JSON per clip), `chat_messages` (per club team, optionally per game; removal is a new event, never an edit), `watch_progress`. Each row belongs to one club; never visible through a share. | Platform |
 | Shares | `fixture_shares`: which clubs or leagues may review a game (footage only, never codes). | Platform |
 | Access | `entitlements`: who bought which game (passes expand to games; a paid download writes a `watch` and a `download` row). | Platform |
+| Access codes | `access_codes` (kind, discount, use limit, expiry, batch, grants download) and `code_redemptions`; a redemption writes `entitlements` rows. | Platform |
 | Money | `ledger_entries`: append-only, integer cents (payments, GST, fees, refunds, revenue share). | Platform (Stripe processes) |
 | Events | Append-only log of scoring events, imports, shares, takedowns and alerts, each tied to a fixture ID. | Platform |
 
