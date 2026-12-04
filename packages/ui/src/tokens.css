@@ -1,23 +1,64 @@
-/* Shared design tokens for Watch, Hub and Staff. Club branding overrides --brand-primary
-   and the logo from the organisation record; never hard-code one club's identity. */
+/* Shared design tokens for every Toppa app and the Site. The colours come from the Toppa
+   brand book and the supplied logo files (docs/PLATFORM_PLAN.md, "Brand"):
+     logo azure  #0899F7   brand red  #FB2434   Carbon Black  #1E2124   font  Geologica
+   The book also lists Confidence Blue #0052CC; azure is too faint for text on white, so light
+   mode uses #0052CC for links and buttons, and dark mode uses the logo azure.
+
+   Light and dark: every colour is light-dark(<light>, <dark>). With no choice saved the page
+   follows the device; the theme toggle sets data-theme="light" | "dark" on <html>.
+   tokens.test.ts checks every text and button pair meets WCAG AA in both themes.
+
+   Club branding may override --club-primary from the organisation record; never hard-code
+   one club's identity here. */
+@import "@fontsource-variable/geologica";
+
 :root {
-  --brand-bg: #0b0b0c;
-  --brand-surface: #151518;
-  --brand-text: #f5f5f7;
-  --brand-muted: #a1a1aa;
-  --brand-primary: #ff0000;
-  --brand-live: #ff0000;
-  --brand-hub: #0052cc;
-  --brand-staff: #f59e0b;
+  color-scheme: light dark;
+
+  --bg: light-dark(#ffffff, #1e2124);
+  --surface: light-dark(#f4f6f8, #262a2e);
+  --surface-2: light-dark(#e9edf1, #2f3438);
+  --border: light-dark(#d5dbe1, #3a3f44);
+  --text: light-dark(#1e2124, #f5f7fa);
+  --muted: light-dark(#5b6570, #a3abb3);
+
+  /* Links, focus rings and the main button. */
+  --accent: light-dark(#0052cc, #0899f7);
+  --on-accent: light-dark(#ffffff, #1e2124);
+
+  /* Live: fills, dots and outlines use --live; red words use --live-text. */
+  --live: light-dark(#fb2434, #fb2434);
+  --live-text: light-dark(#c8102e, #ff6b75);
+
+  --club-primary: var(--accent);
+
   --radius: 10px;
   --space: 8px;
-  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-sans:
+    "Geologica Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
 }
 
 html,
 body {
   margin: 0;
-  background: var(--brand-bg);
-  color: var(--brand-text);
+  background: var(--bg);
+  color: var(--text);
   font-family: var(--font-sans);
+}
+
+a {
+  color: var(--accent);
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
