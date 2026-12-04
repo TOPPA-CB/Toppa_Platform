@@ -10,7 +10,7 @@ Toppa needs a simple public front door at `toppa.com.au`, like Hudl's: what Topp
 
 - A fourth app, `apps/site`, deployed as its own Vercel project on `toppa.com.au`.
 - Pages: Home, Book a demo, Help, Privacy, Terms, and Toppa Academy as an empty shell to be built later. Nothing more.
-- A "Sign in" menu links to Watch, Hub and Staff. The site never signs anyone in itself.
+- A "Sign in" menu goes to Toppa Live and Toppa Analysis Hub only (not the Portal). The site never signs anyone in itself.
 - Static pages and links only: no database, no sign-in, no video, no payments. The Book a demo form posts to the site's own small route, which creates a lead in Monday; if it fails, only the form shows an error.
 - Lint blocks `apps/site` from importing anything but `@toppa/ui`, and blocks Supabase and Stripe libraries.
 

@@ -19,7 +19,7 @@ Target architecture for the Toppa platform. The plan (`PLATFORM_PLAN.md`) says w
                                       │
                         Supabase (Postgres + RLS + Auth)  ── Stripe (payments, webhooks)
 
-   Site (toppa.com.au): static pages and links into the three apps; uses only the ui package
+   Site (toppa.com.au): static pages; Sign in links go to Toppa Live and Toppa Analysis Hub only (not the Portal); uses only the ui package
 ```
 
 ## Apps

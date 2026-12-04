@@ -19,7 +19,7 @@ If the plan is silent or unclear, stop and ask in the pull request. Don't invent
 |---|---|---|
 | `apps/watch` | **Toppa Live**: live streams and replays for parents, fans, public | Its own Vercel project |
 | `apps/hub` | **Toppa Analysis Hub**: review, analysis, stats for coaches, analysts, leagues | Its own Vercel project |
-| `apps/staff` | **Toppa Staff**: ops, MCR, repository for Toppa staff and operators | Its own Vercel project |
+| `apps/staff` | **Toppa Portal**: ops, MCR, repository for Toppa staff and operators | Its own Vercel project |
 | `apps/site` | **Site**: the public front door at `toppa.com.au` (Home, Book a demo, Help, Privacy, Terms, Toppa Academy shell). Static pages and links only | Its own Vercel project |
 | `packages/ui` | Design tokens and shared components (one design system) | — |
 | `packages/auth` | Sign-in and the one access check, `can()` | — |
@@ -38,9 +38,11 @@ Anything people see (page titles, headings, menus, emails, help text) uses the p
 |---|---|---|
 | **Toppa Live** | Watch | `apps/watch` |
 | **Toppa Analysis Hub** | Hub | `apps/hub` |
-| **Toppa Staff** | Staff | `apps/staff` |
+| **Toppa Portal** | Staff | `apps/staff` |
 | **Toppa Academy** (shell) | Academy | `apps/site/app/academy` |
 | **Toppa Score** | Score | scorer screens in `apps/staff` (Stage 3) |
+
+Toppa Portal is for Toppa staff only. It is never linked from the public site, is marked noindex, and once sign-in lands (Sprint 0) every Portal page requires a Toppa role (`toppa_admin`, `toppa_staff`, `toppa_analyst` or `operator`).
 
 ## 3. Engineering rules (non-negotiable)
 
