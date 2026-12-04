@@ -3,9 +3,10 @@ import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 
 /**
- * Supabase client for server components and route handlers. One sign-in works across Watch,
- * Hub and Staff because the session cookie is set on the shared parent domain
- * (AUTH_COOKIE_DOMAIN, e.g. ".toppa.com.au"). Locally it is left unset.
+ * Supabase client for server components and route handlers. Toppa Live and the Hub share one
+ * sign-in because their cookie is set on the shared parent domain
+ * (AUTH_COOKIE_DOMAIN=".toppa.com.au"). Toppa Portal leaves AUTH_COOKIE_DOMAIN unset, so its
+ * cookie is host-only and a customer session can never open it. Locally it is left unset.
  */
 export async function getServerSupabase() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -30,3 +31,11 @@ export async function getServerSupabase() {
     },
   });
 }
+
+export { can, hubGames, type HubGame } from "./can";
+export {
+  issuePlaybackSession,
+  playbackExpiry,
+  verifyPlaybackSession,
+  type PlaybackSession,
+} from "./playback-session";

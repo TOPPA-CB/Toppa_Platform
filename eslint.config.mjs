@@ -26,7 +26,7 @@ const config = [
         "error",
         {
           selector:
-            "MemberExpression[object.object.name='process'][object.property.name='env'][property.name=/^(SUPABASE_SERVICE_ROLE_KEY|BUNNY_.*KEY|STRIPE_SECRET_KEY|STRIPE_WEBHOOK_SECRET)$/]",
+            "MemberExpression[object.object.name='process'][object.property.name='env'][property.name=/^(SUPABASE_SERVICE_ROLE_KEY|BUNNY_.*KEY|STRIPE_SECRET_KEY|STRIPE_WEBHOOK_SECRET|PLAYBACK_SESSION_SECRET)$/]",
           message:
             "Server secrets may only be read inside packages/*/src/server or app route handlers marked server-only.",
         },

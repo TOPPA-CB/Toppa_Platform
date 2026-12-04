@@ -16,13 +16,13 @@ Toppa films school and club sport with a trained operator who also scores the ga
 
 ## Engineering rules
 
-See `AGENTS.md` section 3. In short: one codebase, separately deployed apps; access decided in the database once; video only through short-lived signed links; every external write idempotent; events and money append-only; one master per data type; dry run first; small, typed, tested at the seams. No video bytes through Vercel.
+They live in `AGENTS.md` section 3 and aren't repeated here. Who can do what lives in the access migration (`supabase/migrations/20261204000100_access.sql`).
 
 ## Build stages
 
 | Stage | First users | Ships | Done when |
 |---|---|---|---|
-| **Sprint 0. Foundations** | Dev team | This repo, checks and guardrails, staging, four app shells, sign-in (Portal with MFA), roles, the shared access check and its policy matrix, events log, signed-playback proof | All apps run on staging; one customer sign-in works across Toppa Live and the Hub; each role sees only what it should, proven by the policy matrix against both `can()` and the database; a signed test video plays |
+| **Sprint 0. Foundations** | Dev team | This repo, checks and guardrails, staging, four app shells, sign-in (Portal with MFA), roles, the shared access check and its policy matrix, events log, signed-playback proof | All apps run on staging; one customer sign-in works across Toppa Live and the Hub; each role sees only what it should, proven by the policy matrix run against the database rules; a signed test video plays |
 | **1. Fixtures and codes** | Toppa staff (first internal launch) | Fixture Coder in the Portal; one code list with aliases; fixture ID and generated game label; client clubs per game; team sheets; per-player opt-out; push fixture ID to Monday Uploads rows | A week's draw imports with zero typed labels; Monday rows carry the fixture ID; re-importing changes nothing |
 | **2. Repository** | Toppa staff | Browser-to-Bunny uploads by fixture ID (raw parts to `raw/{fixture_id}/`); split-file joiner on Bunny Magic Containers; versions on one match clock; hours meter; staff search; 10pm missing-upload alert that updates Monday | A full weekend lands in the repository, not Drive; every file labelled; the alert fires for a missing game |
 | **3. Capture and live** | Staff and operators | Direct and LIGR modes; streams open at kick-off and close on "end"; recording lands in the repository; YouTube and client destinations; operator scoring events; stream-drop alert | A LIGR game and a direct game both stream, record and appear with their scoring events |
@@ -40,16 +40,19 @@ Game-day practice: staging before production; no deploys to Toppa Live or Toppa 
 - **Consent:** assumed; the school confirms once; players can opt out; staff can take footage down.
 - **Ops:** Monday and Deputy run operations; Monday is master for grounds and venue aliases; one Deputy account after 8 Dec 2026; chain fixture → job → crew → kit.
 - **Capture:** modes per competition: LIGR, Direct, Upload. Every LIGR game also records to Toppa. Clean feed via LiveU cloud split, card upload as fallback. Operators score every event. Ref mic as a second audio track. Multi-camera for certain clients.
-- **Repository:** staff-only; footage stored once with grants; originals download for staff only; raw parts kept one season.
-- **Storage:** 30/100/200-hour tiers per team; every coach-visible angle counts; raw parts and duplicate feeds don't count twice; 7-day grace over the limit, then the club's **newest** unpinned games hide from that club in the Hub, which pushes it to delete old footage or upgrade. Toppa Live buyers keep access.
-- **Toppa Live:** visibility set once per game; passes per game, tournament, season and finals; paid downloads; sponsor slots with paid ad-free; each client club gets up to 5 free seats for its coaches and admins on paid games (players and parents buy); client shares on net receipts (after GST, Stripe fees, refunds), paid by monthly statement; client sites on Toppa subdomains first.
+- **Repository:** staff-only; footage stored once with grants; originals download for staff only. Split camera parts are stitched into one file per angle **without re-encoding** (no quality loss); Bunny Stream makes the viewing versions and keeps that file as the original. Raw parts are deleted only after the joined file passes its checks and a verification period (length: see Open). Then a background job **compresses the master** to efficient high-quality H.264 (one keyframe per second, so clips start exactly and open in Sportscode); once it passes the same checks it replaces the camera original. Bunny keeps only 360p, 720p and 1080p viewing versions, MP4 Fallback off, one storage region.
+- **Storage:** 30/100/200-hour tiers per team; every coach-visible angle counts; raw parts and duplicate feeds don't count twice; 7-day grace over the limit, then the club's **newest** unpinned games lock in its Hub, like Hudl: a greyed-out thumbnail with a padlock and "Storage limit exceeded", no playback, until the club deletes footage or upgrades. Toppa Live buyers keep access.
+- **Toppa Live:** visibility set once per game; passes per game, tournament, season and finals; paid downloads; sponsor slots with paid ad-free; each client club gets up to 5 free seats for its coaches and admins on paid games, handed out by the club's Super Admin (players and parents buy); client shares on net receipts (after GST, Stripe fees, refunds), paid by monthly statement; client sites on Toppa subdomains first.
 - **Toppa Analysis Hub:** separate app from Toppa Live; Sportscode or same-shape XML; each game lists the clubs that booked it (one or both teams), and only those clubs see it unless it is shared; a league share reaches every signed-in coach and club admin in that league; footage shared, analysis private to the club that owns it; coaches download the joined file within limits; coaches and admins first, then players.
 - **Toppa Portal:** staff only; never linked from the Site; noindex; separate sign-in cookie; second factor for admin and staff.
-- **Accounts and billing:** packages per team per year with multi-team discounts; sign-in by email link, Google or password.
+- **Accounts and billing:** each club or school has one **Super Admin** (a club admin) who runs the club account: members, the 5 free Toppa Live seats, sharing and storage. Packages per team per year with multi-team discounts; sign-in by email link, Google or password.
 - **Alerts:** stream dropped and upload missing go by SMS and to Monday; everything else by email.
 
 ## Open (ask Toppa before building)
 
+- Verification period before raw camera parts are deleted (suggest 14 days after the joined file passes its checks, instead of keeping them all season).
+- Top streaming quality: 1080p (suggested) or 4K for some clients.
+- Compressed master quality: pick by eye from 3 real games encoded at 2–3 levels, with file sizes and monthly cost side by side (Stage 2, before the first weekend lands).
 - Web addresses for the apps (e.g. `live.`/`analysis.`/`portal.toppa.com.au`).
 - How pass revenue splits between clubs (before Stage 4).
 - Per-competition packages.
