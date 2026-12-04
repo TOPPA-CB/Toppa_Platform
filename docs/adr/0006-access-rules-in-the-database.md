@@ -17,4 +17,5 @@ The access rules were written in TypeScript (`can.ts`) and were going to be rewr
 
 - One copy of every rule; changing a rule means changing the migration and the matrix in the same pull request.
 - A page that needs many answers should ask once for a list (e.g. `hub_games()`) rather than calling `can()` per game.
+- Amended after the second review (4 Dec 2026): row-level security on `fixtures` and `hub_games()` use set-based versions of the rules, because calling `can()` once per row is too slow on long lists. The rules still have one home (the migration), and the test suite proves for every persona and game that the set-based versions return exactly what `can()` allows. Admin and staff powers now also require MFA (`aal2`) inside the database.
 - Live playback doesn't call `can()` repeatedly: it's checked once at play, then a signed playback session keeps the stream alive (see `ARCHITECTURE.md`, "Video").
