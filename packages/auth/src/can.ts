@@ -2,9 +2,9 @@
  * The one access check (AGENTS.md rule 2). Every app asks the same question:
  * "can this person do this to this game?"
  *
- * This is the policy in code. Slice 0 mirrors it in Postgres row-level security so the
- * database never sends data the person isn't allowed to have. Deny by default: anything
- * not explicitly allowed below is refused.
+ * This is the policy in code. Postgres row-level security mirrors it, and both are tested
+ * against the same matrix (`packages/auth/test/policy-matrix.json`). Deny by default:
+ * anything not explicitly allowed below is refused.
  */
 
 export type Role =
@@ -18,12 +18,15 @@ export type Role =
   | "league_admin";
 
 export type Action =
-  | "watch" // play the game in Watch
-  | "review" // open the game in the Hub (codes, playlists)
-  | "code" // import or edit analysis codes
+  | "watch" // play the game in Toppa Live
+  | "review" // open the game's footage in the Analysis Hub
+  | "read_analysis" // see one club's codes, playlists and notes for the game
+  | "write_analysis" // import or edit that club's codes
   | "download" // download the joined game file
-  | "download_original" // download camera originals (staff only)
-  | "manage"; // edit the fixture, upload, change visibility
+  | "download_original" // download camera originals (Toppa staff only)
+  | "manage_fixture" // edit the fixture, visibility, clients and sharing (Toppa staff only)
+  | "upload_asset" // upload files for the game (assigned operator, within the upload window)
+  | "score_live"; // send scoring events (assigned operator, within the live window)
 
 export type Visibility = "public" | "paid" | "club" | "private";
 
@@ -31,84 +34,122 @@ export interface Membership {
   role: Role;
   /** Club the role belongs to; empty for Toppa roles. */
   clubId?: string;
-  /** League the role belongs to (league_admin). */
+  /** League the role belongs to (league_admin only). */
   leagueId?: string;
 }
 
 export interface Person {
   memberships: Membership[];
-  /** Fixture IDs this person has bought (game, tournament, season or finals pass resolved). */
+  /** Leagues the person's clubs belong to. */
+  leagueIds?: ReadonlySet<string>;
+  /** Fixtures bought to watch (game, tournament, season or finals pass, already resolved). */
   purchasedFixtureIds?: ReadonlySet<string>;
+  /** Fixtures bought as a paid download (also lets the buyer watch). */
+  purchasedDownloadFixtureIds?: ReadonlySet<string>;
   /** Operator job assignments, as fixture IDs. */
   assignedFixtureIds?: ReadonlySet<string>;
+  /** Whether the person's club still has downloads left in its package (computed server-side). */
+  withinDownloadLimit?: boolean;
 }
 
 export interface Game {
   fixtureId: string;
   visibility: Visibility;
-  homeClubId?: string;
-  awayClubId?: string;
-  /** Leagues a club has shared this game with. */
+  /**
+   * Clubs Toppa was booked to film this game for. Only these clubs get footage, analysis and
+   * downloads; sometimes it's one team, sometimes both.
+   */
+  clientClubIds: ReadonlySet<string>;
+  /** Clubs a client club has shared the footage with (review only, never analysis). */
+  sharedWithClubIds?: ReadonlySet<string>;
+  /** Leagues a client club has shared the footage with. */
   sharedWithLeagueIds?: ReadonlySet<string>;
+  /** Whose analysis is being read or written (read_analysis / write_analysis only). */
+  analysisOwnerClubId?: string;
+  /** Taken down (e.g. child-safety request): only Toppa admin and staff can reach it. */
+  isWithdrawn?: boolean;
+  /** Clubs over their storage hours after the 7-day grace: hidden from their Analysis Hub. */
+  quotaHiddenForClubIds?: ReadonlySet<string>;
+  /** Between call time and full time (score_live). */
+  liveWindowOpen?: boolean;
+  /** From call time until the upload deadline (upload_asset). */
+  uploadWindowOpen?: boolean;
 }
 
 const TOPPA_ROLES: ReadonlySet<Role> = new Set(["toppa_admin", "toppa_staff", "toppa_analyst"]);
 
-function inGame(m: Membership, game: Game): boolean {
-  return m.clubId !== undefined && (m.clubId === game.homeClubId || m.clubId === game.awayClubId);
-}
+const isClubStaff = (m: Membership) => m.role === "coach" || m.role === "club_admin";
+const has = (set: ReadonlySet<string> | undefined, value: string | undefined) =>
+  value !== undefined && (set?.has(value) ?? false);
 
 export function can(person: Person | null, action: Action, game: Game): boolean {
-  const memberships = person?.memberships ?? [];
-  const has = (pred: (m: Membership) => boolean) => memberships.some(pred);
+  const ms = person?.memberships ?? [];
+  const any = (pred: (m: Membership) => boolean) => ms.some(pred);
+  const isAdmin = any((m) => m.role === "toppa_admin");
+  const isStaff = any((m) => m.role === "toppa_staff");
 
-  if (has((m) => m.role === "toppa_admin")) return true;
+  // A withdrawn game is quarantined: only Toppa admin and staff get in, whatever its
+  // visibility, and they keep only their normal permissions.
+  if (game.isWithdrawn && !isAdmin && !isStaff) return false;
+  if (isAdmin) return true;
+
+  const isToppa = any((m) => TOPPA_ROLES.has(m.role));
+  const inClient = (m: Membership) => has(game.clientClubIds, m.clubId);
+  // Analysis Hub access for a club member: their club is a client and not hidden over quota.
+  const hubClient = (m: Membership) => inClient(m) && !has(game.quotaHiddenForClubIds, m.clubId);
+  const assignedOperator =
+    any((m) => m.role === "operator") && has(person?.assignedFixtureIds, game.fixtureId);
 
   switch (action) {
     case "watch": {
-      if (game.visibility === "public") return true;
-      if (has((m) => TOPPA_ROLES.has(m.role))) return true;
-      if (game.visibility === "paid" && person?.purchasedFixtureIds?.has(game.fixtureId)) {
-        return true;
-      }
-      if (game.visibility === "club") return has((m) => inGame(m, game));
-      // OPEN (Toppa to confirm): do the clubs' own members watch paid games free?
-      // Until decided, only their coaches and admins do; everyone else buys a pass.
+      if (game.visibility === "public" || isToppa) return true;
       if (game.visibility === "paid") {
-        return has((m) => (m.role === "coach" || m.role === "club_admin") && inGame(m, game));
+        const bought =
+          has(person?.purchasedFixtureIds, game.fixtureId) ||
+          has(person?.purchasedDownloadFixtureIds, game.fixtureId);
+        // OPEN (Toppa to confirm): do client clubs' players and parents watch free?
+        return bought || any((m) => isClubStaff(m) && inClient(m));
       }
-      // private: Toppa staff and the clubs' coaches and admins only
-      return has((m) => (m.role === "coach" || m.role === "club_admin") && inGame(m, game));
+      if (game.visibility === "club") return any((m) => m.clubId !== undefined && inClient(m));
+      return any((m) => isClubStaff(m) && inClient(m)); // private
     }
     case "review":
-      return has(
-        (m) =>
-          TOPPA_ROLES.has(m.role) ||
-          (["coach", "club_admin", "player"].includes(m.role) && inGame(m, game)) ||
-          (m.role === "league_admin" &&
-            m.leagueId !== undefined &&
-            (game.sharedWithLeagueIds?.has(m.leagueId) ?? false)),
+      // Players are left out until the Stage 5 privacy sign-off.
+      return (
+        isToppa ||
+        any(
+          (m) =>
+            isClubStaff(m) &&
+            (hubClient(m) ||
+              has(game.sharedWithClubIds, m.clubId) ||
+              [...(person?.leagueIds ?? [])].some((l) => has(game.sharedWithLeagueIds, l))),
+        ) ||
+        any((m) => m.role === "league_admin" && has(game.sharedWithLeagueIds, m.leagueId))
       );
-    case "code":
-      return has(
-        (m) =>
-          m.role === "toppa_analyst" ||
-          ((m.role === "coach" || m.role === "club_admin") && inGame(m, game)),
+    case "read_analysis":
+      return (
+        isStaff ||
+        any((m) => m.role === "toppa_analyst") ||
+        any((m) => isClubStaff(m) && hubClient(m) && m.clubId === game.analysisOwnerClubId)
+      );
+    case "write_analysis":
+      return (
+        any((m) => m.role === "toppa_analyst") ||
+        any((m) => isClubStaff(m) && hubClient(m) && m.clubId === game.analysisOwnerClubId)
       );
     case "download":
-      return has(
-        (m) =>
-          TOPPA_ROLES.has(m.role) ||
-          ((m.role === "coach" || m.role === "club_admin") && inGame(m, game)),
+      return (
+        isToppa ||
+        has(person?.purchasedDownloadFixtureIds, game.fixtureId) ||
+        (person?.withinDownloadLimit === true && any((m) => isClubStaff(m) && hubClient(m)))
       );
     case "download_original":
-      return has((m) => m.role === "toppa_staff");
-    case "manage":
-      return (
-        has((m) => m.role === "toppa_staff") ||
-        (has((m) => m.role === "operator") &&
-          (person?.assignedFixtureIds?.has(game.fixtureId) ?? false))
-      );
+    case "manage_fixture":
+      return isStaff;
+    case "upload_asset":
+      return isStaff || (assignedOperator && game.uploadWindowOpen === true);
+    case "score_live":
+      return isStaff || (assignedOperator && game.liveWindowOpen === true);
     default: {
       const unreachable: never = action;
       return unreachable;

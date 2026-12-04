@@ -1,0 +1,321 @@
+{
+  "$comment": "Expected access for every persona x game x action. Anything not listed is denied. The TypeScript policy (can.ts) and the Postgres RLS policies must both pass this exact matrix. \"@NAME\" expands to the named list in \"sets\".",
+  "actions": [
+    "watch",
+    "review",
+    "read_analysis",
+    "write_analysis",
+    "download",
+    "download_original",
+    "manage_fixture",
+    "upload_asset",
+    "score_live"
+  ],
+  "sets": {
+    "ALL": [
+      "watch",
+      "review",
+      "read_analysis",
+      "write_analysis",
+      "download",
+      "download_original",
+      "manage_fixture",
+      "upload_asset",
+      "score_live"
+    ],
+    "STAFF": [
+      "watch",
+      "review",
+      "read_analysis",
+      "download",
+      "download_original",
+      "manage_fixture",
+      "upload_asset",
+      "score_live"
+    ],
+    "ANALYST": ["watch", "review", "read_analysis", "write_analysis", "download"],
+    "HUB_OWNER": ["review", "read_analysis", "write_analysis", "download"]
+  },
+  "personas": {
+    "anon": null,
+    "buyer": { "memberships": [], "purchasedFixtureIds": ["f1"] },
+    "dl_buyer": { "memberships": [], "purchasedDownloadFixtureIds": ["f1"] },
+    "toppa_admin": { "memberships": [{ "role": "toppa_admin" }] },
+    "toppa_staff": { "memberships": [{ "role": "toppa_staff" }] },
+    "toppa_analyst": { "memberships": [{ "role": "toppa_analyst" }] },
+    "operator_assigned": { "memberships": [{ "role": "operator" }], "assignedFixtureIds": ["f1"] },
+    "operator_other": { "memberships": [{ "role": "operator" }], "assignedFixtureIds": ["f2"] },
+    "home_coach": {
+      "memberships": [{ "role": "coach", "clubId": "spx" }],
+      "withinDownloadLimit": true
+    },
+    "home_coach_over_limit": {
+      "memberships": [{ "role": "coach", "clubId": "spx" }],
+      "withinDownloadLimit": false
+    },
+    "home_admin": {
+      "memberships": [{ "role": "club_admin", "clubId": "spx" }],
+      "withinDownloadLimit": true
+    },
+    "home_player": { "memberships": [{ "role": "player", "clubId": "spx" }] },
+    "away_coach": {
+      "memberships": [{ "role": "coach", "clubId": "kws" }],
+      "withinDownloadLimit": true
+    },
+    "league_coach": {
+      "memberships": [{ "role": "coach", "clubId": "oth" }],
+      "leagueIds": ["isa"],
+      "withinDownloadLimit": true
+    },
+    "league_player": {
+      "memberships": [{ "role": "player", "clubId": "oth" }],
+      "leagueIds": ["isa"]
+    },
+    "league_admin": { "memberships": [{ "role": "league_admin", "leagueId": "isa" }] },
+    "outsider_coach": {
+      "memberships": [{ "role": "coach", "clubId": "zzz" }],
+      "withinDownloadLimit": true
+    }
+  },
+  "games": [
+    {
+      "name": "public, home client only",
+      "game": {
+        "fixtureId": "f1",
+        "clientClubIds": ["spx"],
+        "analysisOwnerClubId": "spx",
+        "liveWindowOpen": true,
+        "uploadWindowOpen": true,
+        "visibility": "public"
+      },
+      "everyone": ["watch"],
+      "allow": {
+        "toppa_admin": ["@ALL"],
+        "toppa_staff": ["@STAFF"],
+        "toppa_analyst": ["@ANALYST"],
+        "operator_assigned": ["upload_asset", "score_live"],
+        "home_coach": ["@HUB_OWNER"],
+        "home_coach_over_limit": ["review", "read_analysis", "write_analysis"],
+        "home_admin": ["@HUB_OWNER"],
+        "dl_buyer": ["download"]
+      }
+    },
+    {
+      "name": "paid, home client only",
+      "game": {
+        "fixtureId": "f1",
+        "clientClubIds": ["spx"],
+        "analysisOwnerClubId": "spx",
+        "liveWindowOpen": true,
+        "uploadWindowOpen": true,
+        "visibility": "paid"
+      },
+      "allow": {
+        "toppa_admin": ["@ALL"],
+        "toppa_staff": ["@STAFF"],
+        "toppa_analyst": ["@ANALYST"],
+        "operator_assigned": ["upload_asset", "score_live"],
+        "buyer": ["watch"],
+        "dl_buyer": ["watch", "download"],
+        "home_coach": ["watch", "@HUB_OWNER"],
+        "home_coach_over_limit": ["watch", "review", "read_analysis", "write_analysis"],
+        "home_admin": ["watch", "@HUB_OWNER"]
+      }
+    },
+    {
+      "name": "club, home client only",
+      "game": {
+        "fixtureId": "f1",
+        "clientClubIds": ["spx"],
+        "analysisOwnerClubId": "spx",
+        "liveWindowOpen": true,
+        "uploadWindowOpen": true,
+        "visibility": "club"
+      },
+      "allow": {
+        "toppa_admin": ["@ALL"],
+        "toppa_staff": ["@STAFF"],
+        "toppa_analyst": ["@ANALYST"],
+        "operator_assigned": ["upload_asset", "score_live"],
+        "dl_buyer": ["download"],
+        "home_coach": ["watch", "@HUB_OWNER"],
+        "home_coach_over_limit": ["watch", "review", "read_analysis", "write_analysis"],
+        "home_admin": ["watch", "@HUB_OWNER"],
+        "home_player": ["watch"]
+      }
+    },
+    {
+      "name": "private, home client only",
+      "game": {
+        "fixtureId": "f1",
+        "clientClubIds": ["spx"],
+        "analysisOwnerClubId": "spx",
+        "liveWindowOpen": true,
+        "uploadWindowOpen": true,
+        "visibility": "private"
+      },
+      "allow": {
+        "toppa_admin": ["@ALL"],
+        "toppa_staff": ["@STAFF"],
+        "toppa_analyst": ["@ANALYST"],
+        "operator_assigned": ["upload_asset", "score_live"],
+        "dl_buyer": ["download"],
+        "home_coach": ["watch", "@HUB_OWNER"],
+        "home_coach_over_limit": ["watch", "review", "read_analysis", "write_analysis"],
+        "home_admin": ["watch", "@HUB_OWNER"]
+      }
+    },
+    {
+      "name": "club, both teams are clients, home analysis",
+      "game": {
+        "fixtureId": "f1",
+        "clientClubIds": ["spx", "kws"],
+        "analysisOwnerClubId": "spx",
+        "liveWindowOpen": true,
+        "uploadWindowOpen": true,
+        "visibility": "club"
+      },
+      "allow": {
+        "toppa_admin": ["@ALL"],
+        "toppa_staff": ["@STAFF"],
+        "toppa_analyst": ["@ANALYST"],
+        "operator_assigned": ["upload_asset", "score_live"],
+        "dl_buyer": ["download"],
+        "home_coach": ["watch", "@HUB_OWNER"],
+        "home_coach_over_limit": ["watch", "review", "read_analysis", "write_analysis"],
+        "home_admin": ["watch", "@HUB_OWNER"],
+        "home_player": ["watch"],
+        "away_coach": ["watch", "review", "download"]
+      }
+    },
+    {
+      "name": "club, both teams are clients, away analysis",
+      "game": {
+        "fixtureId": "f1",
+        "clientClubIds": ["spx", "kws"],
+        "analysisOwnerClubId": "kws",
+        "liveWindowOpen": true,
+        "uploadWindowOpen": true,
+        "visibility": "club"
+      },
+      "allow": {
+        "toppa_admin": ["@ALL"],
+        "toppa_staff": ["@STAFF"],
+        "toppa_analyst": ["@ANALYST"],
+        "operator_assigned": ["upload_asset", "score_live"],
+        "dl_buyer": ["download"],
+        "home_coach": ["watch", "review", "download"],
+        "home_coach_over_limit": ["watch", "review"],
+        "home_admin": ["watch", "review", "download"],
+        "home_player": ["watch"],
+        "away_coach": ["watch", "@HUB_OWNER"]
+      }
+    },
+    {
+      "name": "club, footage shared with the opposition club",
+      "game": {
+        "fixtureId": "f1",
+        "clientClubIds": ["spx"],
+        "analysisOwnerClubId": "spx",
+        "liveWindowOpen": true,
+        "uploadWindowOpen": true,
+        "visibility": "club",
+        "sharedWithClubIds": ["kws"]
+      },
+      "allow": {
+        "toppa_admin": ["@ALL"],
+        "toppa_staff": ["@STAFF"],
+        "toppa_analyst": ["@ANALYST"],
+        "operator_assigned": ["upload_asset", "score_live"],
+        "dl_buyer": ["download"],
+        "home_coach": ["watch", "@HUB_OWNER"],
+        "home_coach_over_limit": ["watch", "review", "read_analysis", "write_analysis"],
+        "home_admin": ["watch", "@HUB_OWNER"],
+        "home_player": ["watch"],
+        "away_coach": ["review"]
+      }
+    },
+    {
+      "name": "club, footage shared with the league",
+      "game": {
+        "fixtureId": "f1",
+        "clientClubIds": ["spx"],
+        "analysisOwnerClubId": "spx",
+        "liveWindowOpen": true,
+        "uploadWindowOpen": true,
+        "visibility": "club",
+        "sharedWithLeagueIds": ["isa"]
+      },
+      "allow": {
+        "toppa_admin": ["@ALL"],
+        "toppa_staff": ["@STAFF"],
+        "toppa_analyst": ["@ANALYST"],
+        "operator_assigned": ["upload_asset", "score_live"],
+        "dl_buyer": ["download"],
+        "home_coach": ["watch", "@HUB_OWNER"],
+        "home_coach_over_limit": ["watch", "review", "read_analysis", "write_analysis"],
+        "home_admin": ["watch", "@HUB_OWNER"],
+        "home_player": ["watch"],
+        "league_coach": ["review"],
+        "league_admin": ["review"]
+      }
+    },
+    {
+      "name": "public but withdrawn (child-safety takedown)",
+      "game": {
+        "fixtureId": "f1",
+        "clientClubIds": ["spx"],
+        "analysisOwnerClubId": "spx",
+        "liveWindowOpen": true,
+        "uploadWindowOpen": true,
+        "visibility": "public",
+        "isWithdrawn": true
+      },
+      "allow": { "toppa_admin": ["@ALL"], "toppa_staff": ["@STAFF"] }
+    },
+    {
+      "name": "club, home club over its storage hours",
+      "game": {
+        "fixtureId": "f1",
+        "clientClubIds": ["spx"],
+        "analysisOwnerClubId": "spx",
+        "liveWindowOpen": true,
+        "uploadWindowOpen": true,
+        "visibility": "club",
+        "quotaHiddenForClubIds": ["spx"]
+      },
+      "allow": {
+        "toppa_admin": ["@ALL"],
+        "toppa_staff": ["@STAFF"],
+        "toppa_analyst": ["@ANALYST"],
+        "operator_assigned": ["upload_asset", "score_live"],
+        "dl_buyer": ["download"],
+        "home_coach": ["watch"],
+        "home_coach_over_limit": ["watch"],
+        "home_admin": ["watch"],
+        "home_player": ["watch"]
+      }
+    },
+    {
+      "name": "public, live and upload windows closed",
+      "game": {
+        "fixtureId": "f1",
+        "clientClubIds": ["spx"],
+        "analysisOwnerClubId": "spx",
+        "liveWindowOpen": false,
+        "uploadWindowOpen": false,
+        "visibility": "public"
+      },
+      "everyone": ["watch"],
+      "allow": {
+        "toppa_admin": ["@ALL"],
+        "toppa_staff": ["@STAFF"],
+        "toppa_analyst": ["@ANALYST"],
+        "home_coach": ["@HUB_OWNER"],
+        "home_coach_over_limit": ["review", "read_analysis", "write_analysis"],
+        "home_admin": ["@HUB_OWNER"],
+        "dl_buyer": ["download"]
+      }
+    }
+  ]
+}
