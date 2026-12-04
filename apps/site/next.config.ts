@@ -6,7 +6,7 @@ import { securityHeaders } from "@toppa/ui/security-headers";
 const config: NextConfig = {
   transpilePackages: ["@toppa/ui"],
   poweredByHeader: false,
-  headers: async () => securityHeaders(),
+  headers: async () => securityHeaders({ staticCsp: true }),
 };
 
 export default config;

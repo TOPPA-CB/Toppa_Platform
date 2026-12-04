@@ -275,6 +275,40 @@ describe("database guards", () => {
     expect(rows.map((r) => r.relname)).toEqual([]);
   });
 
+  it("lets the API call only the three intended functions, each by the right roles", async () => {
+    // Everything in public is reachable at /rest/v1/rpc/*; helpers live in app_hidden.
+    const { rows } = await db.query<{ name: string; anon: boolean; authenticated: boolean }>(
+      `select p.proname as name,
+              has_function_privilege('anon', p.oid, 'execute') as anon,
+              has_function_privilege('authenticated', p.oid, 'execute') as authenticated
+       from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+       where n.nspname = 'public' order by 1`,
+    );
+    expect(rows).toEqual([
+      { name: "can", anon: true, authenticated: true },
+      { name: "can_manage_club", anon: false, authenticated: true },
+      { name: "hub_games", anon: false, authenticated: true },
+    ]);
+  });
+
+  it("enforces the seat cap for the server role, which can't call the check directly", async () => {
+    // service_role is how our server writes (Supabase's secret key): it bypasses RLS and
+    // holds no EXECUTE on app_hidden, yet the cap must still hold.
+    const club = await idFor("clubs", "seattrigger");
+    const add = (i: number) =>
+      db.query(
+        `insert into public.memberships (user_id, role, club_id, live_seat) values ($1, 'coach', $2, true)`,
+        [userId(940 + i), club],
+      );
+    try {
+      await db.exec("set role service_role");
+      for (let i = 0; i < 5; i++) await add(i);
+      await expect(add(5)).rejects.toThrow(/5 free Toppa Live seats/);
+    } finally {
+      await asOwner();
+    }
+  });
+
   it("rejects an unknown action instead of quietly saying no", async () => {
     await expect(db.query(`select public.can('wach', gen_random_uuid())`)).rejects.toThrow(
       /unknown action/,

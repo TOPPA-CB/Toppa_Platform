@@ -9,3 +9,7 @@ next-env.d.ts
 !.env.example
 .vercel
 .DS_Store
+
+# Supabase CLI working files
+supabase/.temp/
+supabase/.branches/

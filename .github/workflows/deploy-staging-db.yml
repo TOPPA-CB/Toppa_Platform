@@ -1,0 +1,47 @@
+name: Deploy staging database
+
+# Applies new migrations to the staging Supabase project after they merge to main. main only
+# accepts pull requests whose checks passed, including the access rules on real Postgres.
+on:
+  push:
+    branches: [main]
+    paths:
+      - supabase/migrations/**
+      - .github/workflows/deploy-staging-db.yml
+  workflow_dispatch:
+
+# One migration run at a time, and never cancelled halfway through.
+concurrency:
+  group: staging-supabase-db
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  migrate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: staging
+    env:
+      # Set as a secret on the GitHub "staging" environment: the staging project's direct
+      # Postgres connection string. Staging only; production is never migrated from here.
+      SUPABASE_STAGING_DB_URL: ${{ secrets.SUPABASE_STAGING_DB_URL }}
+      # Pinned so a new CLI release can't change how migrations are applied.
+      SUPABASE_CLI: supabase@3.5.0
+    steps:
+      - name: Skip until the staging database is connected
+        if: env.SUPABASE_STAGING_DB_URL == ''
+        run: echo "::notice::SUPABASE_STAGING_DB_URL is not set on the staging environment yet, so no migrations were applied."
+      - if: env.SUPABASE_STAGING_DB_URL != ''
+        uses: actions/checkout@v4
+      - if: env.SUPABASE_STAGING_DB_URL != ''
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - name: Preview the migrations to apply
+        if: env.SUPABASE_STAGING_DB_URL != ''
+        run: npx --yes "$SUPABASE_CLI" db push --dry-run --remote="$SUPABASE_STAGING_DB_URL"
+      - name: Apply them
+        if: env.SUPABASE_STAGING_DB_URL != ''
+        run: npx --yes "$SUPABASE_CLI" db push --yes --remote="$SUPABASE_STAGING_DB_URL"

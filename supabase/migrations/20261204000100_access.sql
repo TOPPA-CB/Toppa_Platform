@@ -10,6 +10,10 @@
 -- Note: user_id columns omit a hard FK to auth.users(id) here so PGlite runs the migration
 -- directly without mocking GoTrue internal tables; Stage 0 auth migration adds the FK or trigger.
 
+-- Internal helpers live in app_hidden, which the Supabase API (PostgREST) does not expose:
+-- only public.can(), public.can_manage_club() and public.hub_games() are callable over HTTP.
+create schema if not exists app_hidden;
+
 -- ── Organisations ────────────────────────────────────────────────────────────────────────
 
 create table public.clubs (
@@ -67,8 +71,9 @@ create index memberships_league_idx on public.memberships (league_id) where leag
 create unique index memberships_one_super_admin_per_club
   on public.memberships (club_id) where is_super_admin;
 
-create function public.enforce_live_seat_cap() returns trigger
-language plpgsql
+-- Runs as the owner so the club-row lock works whoever writes the membership.
+create function app_hidden.enforce_live_seat_cap() returns trigger
+language plpgsql security definer
 set search_path = public, pg_temp as $$
 begin
   if new.live_seat then
@@ -87,7 +92,7 @@ end $$;
 
 create trigger memberships_live_seat_cap
   before insert or update of live_seat, club_id on public.memberships
-  for each row execute function public.enforce_live_seat_cap();
+  for each row execute function app_hidden.enforce_live_seat_cap();
 
 -- ── Games ────────────────────────────────────────────────────────────────────────────────
 
@@ -162,7 +167,7 @@ create index operator_assignments_fixture_idx on public.operator_assignments (fi
 -- ── Helper predicates & the rules ────────────────────────────────────────────────────────
 
 -- True only when signed in with MFA (aal2) as toppa_admin or toppa_staff.
-create function public.has_staff_access()
+create function app_hidden.has_staff_access()
 returns boolean
 language sql stable security definer set search_path = public, pg_temp as $$
   select coalesce(auth.jwt() ->> 'aal', 'aal1') = 'aal2'
@@ -172,7 +177,7 @@ language sql stable security definer set search_path = public, pg_temp as $$
      );
 $$;
 
-create function public.is_toppa_analyst()
+create function app_hidden.is_toppa_analyst()
 returns boolean
 language sql stable security definer set search_path = public, pg_temp as $$
   select exists (
@@ -186,7 +191,7 @@ $$;
 create function public.can_manage_club(p_club uuid)
 returns boolean
 language sql stable security definer set search_path = public, pg_temp as $$
-  select public.has_staff_access()
+  select app_hidden.has_staff_access()
       or exists (
         select 1 from public.memberships
         where user_id = auth.uid()
@@ -366,7 +371,7 @@ language sql stable security definer set search_path = public, pg_temp as $$
 $$;
 
 -- Set-based helper evaluated ONCE per SELECT on public.fixtures for non-staff signed-in users.
-create function public.readable_fixture_ids()
+create function app_hidden.readable_fixture_ids()
 returns setof uuid
 language sql stable security definer set search_path = public, pg_temp as $$
   select h.fixture_id from public.hub_games() h
@@ -418,14 +423,14 @@ create policy operator_assignments_read_own on public.operator_assignments for s
   using (user_id = (select auth.uid()));
 
 create policy fixtures_read on public.fixtures for select using (
-  (select public.has_staff_access())
+  (select app_hidden.has_staff_access())
   or (
     not is_withdrawn and (
       visibility = 'public'
-      or (select public.is_toppa_analyst())
+      or (select app_hidden.is_toppa_analyst())
       or (
         (select auth.uid()) is not null
-        and id in (select public.readable_fixture_ids())
+        and id in (select app_hidden.readable_fixture_ids())
       )
     )
   )
@@ -434,26 +439,44 @@ create policy fixtures_read on public.fixtures for select using (
 -- Writes happen only in server code using the service role, which bypasses RLS, after
 -- checking can() / can_manage_club(). No insert/update/delete policies exist on purpose.
 
+-- Permissions. Hosted Supabase grants EXECUTE on every new function to anon and
+-- authenticated by default, so this block revokes everything first and then grants exactly
+-- what each role needs. Any function added later must grant its own EXECUTE (AGENTS.md).
 do $$
 begin
   if exists (select 1 from pg_roles where rolname = 'authenticated') then
+    -- Lock down future functions created in public and app_hidden on hosted Supabase.
+    alter default privileges in schema public
+      revoke execute on functions from public, anon, authenticated;
+    alter default privileges in schema app_hidden
+      revoke execute on functions from public, anon, authenticated;
+
+    grant usage on schema app_hidden to anon, authenticated;
+
     revoke execute on function
       public.can(text, uuid, uuid),
       public.can_manage_club(uuid),
-      public.hub_games(),
-      public.readable_fixture_ids(),
-      public.has_staff_access(),
-      public.is_toppa_analyst()
-    from public;
+      public.hub_games()
+    from public, anon, authenticated;
 
-    -- readable_fixture_ids() is named in the fixtures_read policy, so every role that reads
-    -- fixtures must be allowed to run it (it returns nothing for anonymous visitors).
-    -- Without this, a logged-out visitor listing games gets "permission denied".
+    revoke execute on function
+      app_hidden.has_staff_access(),
+      app_hidden.is_toppa_analyst(),
+      app_hidden.readable_fixture_ids(),
+      app_hidden.enforce_live_seat_cap()
+    from public, anon, authenticated;
+
+    -- Internal RLS helpers: needed by every role that SELECTs from public.fixtures,
+    -- while hidden from PostgREST /rest/v1/rpc/*.
     grant execute on function
-      public.can(text, uuid, uuid),
-      public.has_staff_access(),
-      public.is_toppa_analyst(),
-      public.readable_fixture_ids()
+      app_hidden.has_staff_access(),
+      app_hidden.is_toppa_analyst(),
+      app_hidden.readable_fixture_ids()
+    to anon, authenticated;
+
+    -- Public RPCs intentionally callable by apps.
+    grant execute on function
+      public.can(text, uuid, uuid)
     to anon, authenticated;
 
     grant execute on function

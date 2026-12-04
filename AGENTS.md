@@ -109,4 +109,6 @@ Use the branded ID types in `packages/db/src/ids.ts`. Never store team or venue 
 - Never commit `.env*` files (only `.env.example`), keys or tokens.
 - Agents never write to production databases or production Bunny/Stripe. Use staging and test mode.
 - During the season, database migrations only add; they never rename or drop. Every change is a file in `supabase/migrations/`.
+- **Once a migration has been applied to staging, never edit it**: add a new migration. (Supabase records which files ran; an edited file would never run again.)
+- **Every new database function grants its own `EXECUTE`.** The access migration revokes Supabase's default grants, so a new function is callable by nobody until it says who. Anything in `public` is callable over the Supabase API: internal helpers go in `app_hidden`.
 - No staff or player personal data in the repo, logs, test fixtures or screenshots.
