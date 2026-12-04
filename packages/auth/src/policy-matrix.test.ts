@@ -1,13 +1,21 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { PGlite } from "@electric-sql/pglite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import matrix from "../test/policy-matrix.json";
+import {
+  API_GRANTS,
+  AUTH_STUB,
+  REAL_POSTGRES_URL,
+  connect,
+  openTestDb,
+  type TestDb,
+} from "../test/test-db";
 import { ACTIONS, ROLES, VISIBILITIES, type Action, type Role } from "./access";
 
 /**
- * Runs the shared policy matrix against the real rules in an in-memory Postgres (PGlite):
+ * Runs the shared policy matrix against the real rules, in PGlite (in-memory Postgres) or, when
+ * TEST_DATABASE_URL is set, a real Postgres server (see ../test/test-db.ts):
  * public.can() for every action, and row-level security on fixtures, checked as the same
  * database roles Supabase uses (anon, authenticated). For every persona and game it also
  * proves that what RLS shows equals what can() and hub_games() allow.
@@ -56,25 +64,10 @@ const games = matrix.games as unknown as {
 }[];
 
 const MIGRATIONS = fileURLToPath(new URL("../../../supabase/migrations", import.meta.url));
-/** Stand-ins for what Supabase provides: its two API roles and auth.uid() / auth.jwt(). */
-const AUTH_STUB = `
-  create role anon nologin;
-  create role authenticated nologin;
-  create schema auth;
-  create function auth.jwt() returns jsonb language sql stable as
-    $$ select coalesce(nullif(current_setting('request.jwt.claims', true), ''), '{}')::jsonb $$;
-  create function auth.uid() returns uuid language sql stable as
-    $$ select nullif(auth.jwt() ->> 'sub', '')::uuid $$;
-  grant usage on schema auth to anon, authenticated;`;
-/** Supabase grants table access to its API roles; RLS then decides which rows. */
-const API_GRANTS = `
-  grant usage on schema public to anon, authenticated;
-  grant select on all tables in schema public to anon, authenticated;`;
-
 const userId = (i: number) => `00000000-0000-4000-8000-${String(i + 1).padStart(12, "0")}`;
 const personaIds = Object.fromEntries(Object.keys(personas).map((name, i) => [name, userId(i)]));
 
-let db: PGlite;
+let db: TestDb;
 const ids = new Map<string, string>(); // club/league code or fixture key → uuid
 
 async function idFor(table: "clubs" | "leagues", code: string): Promise<string> {
@@ -225,7 +218,7 @@ async function can(action: Action, fixture: string, ownerClub: string | null) {
 }
 
 beforeAll(async () => {
-  db = new PGlite();
+  db = await openTestDb();
   await db.exec(AUTH_STUB);
   for (const file of readdirSync(MIGRATIONS)
     .filter((f) => f.endsWith(".sql"))
@@ -328,6 +321,45 @@ describe("database guards", () => {
     expect(await manages("toppa_staff_aal1", kws)).toBe(false);
     await asOwner();
   });
+
+  it.runIf(REAL_POSTGRES_URL)(
+    "never hands out a 6th seat, even when two requests race (real Postgres only)",
+    async () => {
+      const club = await idFor("clubs", "seatrace");
+      for (let i = 0; i < 4; i++) {
+        await db.query(
+          `insert into public.memberships (user_id, role, club_id, live_seat) values ($1, 'coach', $2, true)`,
+          [userId(920 + i), club],
+        );
+      }
+      const [a, b] = [await connect(REAL_POSTGRES_URL!), await connect(REAL_POSTGRES_URL!)];
+      const addSeat = (c: TestDb, i: number) =>
+        c.query(
+          `insert into public.memberships (user_id, role, club_id, live_seat) values ($1, 'coach', $2, true)`,
+          [userId(930 + i), club],
+        );
+      try {
+        await a.exec("begin");
+        await b.exec("begin");
+        await addSeat(a, 0); // takes the 5th seat and holds the club lock
+        const raced = addSeat(b, 1).then(
+          () => "granted",
+          (e: Error) => e.message,
+        ); // waits for the lock
+        await a.exec("commit");
+        expect(await raced).toMatch(/5 free Toppa Live seats/);
+        await b.exec("rollback");
+      } finally {
+        await a.close();
+        await b.close();
+      }
+      const { rows } = await db.query<{ n: string }>(
+        `select count(*)::text as n from public.memberships where club_id = $1 and live_seat`,
+        [club],
+      );
+      expect(rows[0]!.n).toBe("5");
+    },
+  );
 
   it("allows exactly one Super Admin per club", async () => {
     const club = await idFor("clubs", "superadmin");

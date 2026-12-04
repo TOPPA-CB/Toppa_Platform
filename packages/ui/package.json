@@ -5,7 +5,11 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./tokens.css": "./src/tokens.css"
+    "./tokens.css": "./src/tokens.css",
+    "./security-headers": {
+      "types": "./security-headers.d.mts",
+      "default": "./security-headers.mjs"
+    }
   },
   "scripts": {
     "typecheck": "tsc --noEmit"

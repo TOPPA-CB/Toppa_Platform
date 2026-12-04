@@ -14,18 +14,20 @@
     "dev:staff": "npm run dev -w @toppa/staff",
     "dev:site": "npm run dev -w @toppa/site",
     "build": "npm run build --workspaces --if-present",
-    "lint": "eslint .",
+    "lint": "eslint . --max-warnings=0",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "vitest run",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "check": "npm run format:check && npm run lint && npm run check:size && npm run typecheck && npm run test && npm run build",
     "prepare": "husky",
-    "check:size": "node scripts/check-file-size.mjs"
+    "check:size": "node scripts/check-file-size.mjs",
+    "test:postgres": "vitest run packages/auth"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.1",
     "@types/node": "^22.20.7",
+    "@types/pg": "^8.23.1",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "eslint": "^9.39.0",
@@ -33,6 +35,7 @@
     "eslint-config-prettier": "^10.1.8",
     "husky": "^9.1.7",
     "lint-staged": "^17.6.3",
+    "pg": "^8.23.1",
     "prettier": "^3.10.2",
     "typescript": "^5.9.3",
     "vitest": "^5.1.2"

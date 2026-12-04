@@ -34,6 +34,8 @@ How the pieces connect. **What** we build and the product decisions live in `PLA
 
 All four are separate Vercel projects. The three signed-in apps share one Supabase project and the same packages.
 
+**When something fails:** every app has an `error.tsx` and a `global-error.tsx` that show the shared `ErrorScreen` from `@toppa/ui`. People see "Something went wrong", a Try again button and a reference code that support can match to the server logs. Error details never reach the browser. Every app sends the shared `securityHeaders()` (HSTS, nosniff, no framing by other sites, no camera, microphone or location); the Portal also tells search engines not to index it. A script Content-Security-Policy arrives with sign-in, because it needs per-request nonces.
+
 ## Sign-in
 
 - **Toppa Live and the Hub** share one cookie on the parent domain (`AUTH_COOKIE_DOMAIN=.toppa.com.au`), so a coach who also buys passes signs in once.
@@ -67,4 +69,4 @@ The rules are one Postgres function, `public.can(action, fixture, owner_club)`. 
 
 ## Environments
 
-Local → staging (Supabase staging, Bunny test library, Stripe test mode) → production. Every pull request gets Vercel preview deployments. Production deploys are frozen Friday 6pm to Sunday 10pm in season.
+Local → staging (Supabase staging, Bunny test library, Stripe test mode) → production. CI runs every check on each pull request, plus the access rules again on a real Postgres 17 server (including two requests racing for the last free seat); `main` only accepts a pull request once they pass. Dependabot opens grouped dependency updates weekly, and they go through the same checks. Every pull request gets Vercel preview deployments. Production deploys are frozen Friday 6pm to Sunday 10pm in season.
