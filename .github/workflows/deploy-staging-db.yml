@@ -34,7 +34,7 @@ jobs:
         if: env.SUPABASE_STAGING_DB_URL == ''
         run: echo "::notice::SUPABASE_STAGING_DB_URL is not set on the staging environment yet, so no migrations were applied."
       - if: env.SUPABASE_STAGING_DB_URL != ''
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
       - if: env.SUPABASE_STAGING_DB_URL != ''
         uses: actions/setup-node@v4
         with:
