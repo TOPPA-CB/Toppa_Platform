@@ -1,5 +1,5 @@
 {
-  "$comment": "Expected access for every persona x game x action. Anything not listed is denied. The TypeScript policy (can.ts) and the Postgres RLS policies must both pass this exact matrix. \"@NAME\" expands to the named list in \"sets\".",
+  "$comment": "Expected access for every persona x game x action. Anything not listed is denied. Runs against the database rules (public.can(), row-level security on fixtures and hub_games()). \"@NAME\" expands to the named list in \"sets\". \"aal\" is the sign-in assurance level: aal2 means the person passed a second factor (MFA).",
   "actions": [
     "watch",
     "review",
@@ -40,46 +40,28 @@
     "anon": null,
     "buyer": { "memberships": [], "purchasedFixtureIds": ["f1"] },
     "dl_buyer": { "memberships": [], "purchasedDownloadFixtureIds": ["f1"] },
-    "toppa_admin": { "memberships": [{ "role": "toppa_admin" }] },
-    "toppa_staff": { "memberships": [{ "role": "toppa_staff" }] },
+    "toppa_admin": { "memberships": [{ "role": "toppa_admin" }], "aal": "aal2" },
+    "toppa_staff": { "memberships": [{ "role": "toppa_staff" }], "aal": "aal2" },
+    "toppa_admin_aal1": { "memberships": [{ "role": "toppa_admin" }], "aal": "aal1" },
+    "toppa_staff_aal1": { "memberships": [{ "role": "toppa_staff" }], "aal": "aal1" },
     "toppa_analyst": { "memberships": [{ "role": "toppa_analyst" }] },
     "operator_assigned": { "memberships": [{ "role": "operator" }], "assignedFixtureIds": ["f1"] },
     "operator_other": { "memberships": [{ "role": "operator" }], "assignedFixtureIds": ["f2"] },
-    "home_coach": {
-      "memberships": [{ "role": "coach", "clubId": "spx", "liveSeat": true }],
-      "withinDownloadLimit": true
-    },
-    "home_coach_over_limit": {
-      "memberships": [{ "role": "coach", "clubId": "spx", "liveSeat": true }],
-      "withinDownloadLimit": false
-    },
-    "home_admin": {
-      "memberships": [{ "role": "club_admin", "clubId": "spx", "liveSeat": true }],
-      "withinDownloadLimit": true
-    },
-    "home_coach_no_seat": {
-      "memberships": [{ "role": "coach", "clubId": "spx" }],
-      "withinDownloadLimit": true
+    "home_coach": { "memberships": [{ "role": "coach", "clubId": "spx", "liveSeat": true }] },
+    "home_admin": { "memberships": [{ "role": "club_admin", "clubId": "spx", "liveSeat": true }] },
+    "home_coach_no_seat": { "memberships": [{ "role": "coach", "clubId": "spx" }] },
+    "home_super_admin_no_seat": {
+      "memberships": [{ "role": "club_admin", "clubId": "spx", "isSuperAdmin": true }]
     },
     "home_player": { "memberships": [{ "role": "player", "clubId": "spx" }] },
-    "away_coach": {
-      "memberships": [{ "role": "coach", "clubId": "kws", "liveSeat": true }],
-      "withinDownloadLimit": true
-    },
-    "league_coach": {
-      "memberships": [{ "role": "coach", "clubId": "oth" }],
-      "leagueIds": ["isa"],
-      "withinDownloadLimit": true
-    },
+    "away_coach": { "memberships": [{ "role": "coach", "clubId": "kws", "liveSeat": true }] },
+    "league_coach": { "memberships": [{ "role": "coach", "clubId": "oth" }], "leagueIds": ["isa"] },
     "league_player": {
       "memberships": [{ "role": "player", "clubId": "oth" }],
       "leagueIds": ["isa"]
     },
     "league_admin": { "memberships": [{ "role": "league_admin", "leagueId": "isa" }] },
-    "outsider_coach": {
-      "memberships": [{ "role": "coach", "clubId": "zzz" }],
-      "withinDownloadLimit": true
-    }
+    "outsider_coach": { "memberships": [{ "role": "coach", "clubId": "zzz" }] }
   },
   "games": [
     {
@@ -99,10 +81,10 @@
         "toppa_analyst": ["@ANALYST"],
         "operator_assigned": ["upload_asset", "score_live"],
         "home_coach": ["@HUB_OWNER"],
-        "home_coach_over_limit": ["review", "read_analysis", "write_analysis"],
         "home_admin": ["@HUB_OWNER"],
         "dl_buyer": ["download"],
-        "home_coach_no_seat": ["@HUB_OWNER"]
+        "home_coach_no_seat": ["@HUB_OWNER"],
+        "home_super_admin_no_seat": ["@HUB_OWNER"]
       }
     },
     {
@@ -123,9 +105,9 @@
         "buyer": ["watch"],
         "dl_buyer": ["watch", "download"],
         "home_coach": ["watch", "@HUB_OWNER"],
-        "home_coach_over_limit": ["watch", "review", "read_analysis", "write_analysis"],
         "home_admin": ["watch", "@HUB_OWNER"],
-        "home_coach_no_seat": ["@HUB_OWNER"]
+        "home_coach_no_seat": ["@HUB_OWNER"],
+        "home_super_admin_no_seat": ["@HUB_OWNER"]
       }
     },
     {
@@ -145,11 +127,11 @@
         "operator_assigned": ["upload_asset", "score_live"],
         "dl_buyer": ["watch", "download"],
         "home_coach": ["watch", "@HUB_OWNER"],
-        "home_coach_over_limit": ["watch", "review", "read_analysis", "write_analysis"],
         "home_admin": ["watch", "@HUB_OWNER"],
         "away_coach": ["watch", "review", "download"],
         "home_coach_no_seat": ["@HUB_OWNER"],
-        "buyer": ["watch"]
+        "buyer": ["watch"],
+        "home_super_admin_no_seat": ["@HUB_OWNER"]
       }
     },
     {
@@ -169,10 +151,34 @@
         "operator_assigned": ["upload_asset", "score_live"],
         "dl_buyer": ["download"],
         "home_coach": ["watch", "@HUB_OWNER"],
-        "home_coach_over_limit": ["watch", "review", "read_analysis", "write_analysis"],
         "home_admin": ["watch", "@HUB_OWNER"],
         "home_player": ["watch"],
-        "home_coach_no_seat": ["watch", "@HUB_OWNER"]
+        "home_coach_no_seat": ["watch", "@HUB_OWNER"],
+        "home_super_admin_no_seat": ["watch", "@HUB_OWNER"]
+      }
+    },
+    {
+      "name": "club, home club at its download limit",
+      "game": {
+        "fixtureId": "f1",
+        "clientClubIds": ["spx"],
+        "analysisOwnerClubId": "spx",
+        "liveWindowOpen": true,
+        "uploadWindowOpen": true,
+        "visibility": "club",
+        "downloadLimitReachedForClubIds": ["spx"]
+      },
+      "allow": {
+        "toppa_admin": ["@ALL"],
+        "toppa_staff": ["@STAFF"],
+        "toppa_analyst": ["@ANALYST"],
+        "operator_assigned": ["upload_asset", "score_live"],
+        "dl_buyer": ["download"],
+        "home_coach": ["watch", "review", "read_analysis", "write_analysis"],
+        "home_admin": ["watch", "review", "read_analysis", "write_analysis"],
+        "home_player": ["watch"],
+        "home_coach_no_seat": ["watch", "review", "read_analysis", "write_analysis"],
+        "home_super_admin_no_seat": ["watch", "review", "read_analysis", "write_analysis"]
       }
     },
     {
@@ -192,9 +198,9 @@
         "operator_assigned": ["upload_asset", "score_live"],
         "dl_buyer": ["download"],
         "home_coach": ["watch", "@HUB_OWNER"],
-        "home_coach_over_limit": ["watch", "review", "read_analysis", "write_analysis"],
         "home_admin": ["watch", "@HUB_OWNER"],
-        "home_coach_no_seat": ["watch", "@HUB_OWNER"]
+        "home_coach_no_seat": ["watch", "@HUB_OWNER"],
+        "home_super_admin_no_seat": ["watch", "@HUB_OWNER"]
       }
     },
     {
@@ -214,11 +220,11 @@
         "operator_assigned": ["upload_asset", "score_live"],
         "dl_buyer": ["download"],
         "home_coach": ["watch", "@HUB_OWNER"],
-        "home_coach_over_limit": ["watch", "review", "read_analysis", "write_analysis"],
         "home_admin": ["watch", "@HUB_OWNER"],
         "home_player": ["watch"],
         "away_coach": ["watch", "review", "download"],
-        "home_coach_no_seat": ["watch", "@HUB_OWNER"]
+        "home_coach_no_seat": ["watch", "@HUB_OWNER"],
+        "home_super_admin_no_seat": ["watch", "@HUB_OWNER"]
       }
     },
     {
@@ -238,11 +244,11 @@
         "operator_assigned": ["upload_asset", "score_live"],
         "dl_buyer": ["download"],
         "home_coach": ["watch", "review", "download"],
-        "home_coach_over_limit": ["watch", "review"],
         "home_admin": ["watch", "review", "download"],
         "home_player": ["watch"],
         "away_coach": ["watch", "@HUB_OWNER"],
-        "home_coach_no_seat": ["watch", "review", "download"]
+        "home_coach_no_seat": ["watch", "review", "download"],
+        "home_super_admin_no_seat": ["watch", "review", "download"]
       }
     },
     {
@@ -263,11 +269,11 @@
         "operator_assigned": ["upload_asset", "score_live"],
         "dl_buyer": ["download"],
         "home_coach": ["watch", "@HUB_OWNER"],
-        "home_coach_over_limit": ["watch", "review", "read_analysis", "write_analysis"],
         "home_admin": ["watch", "@HUB_OWNER"],
         "home_player": ["watch"],
         "away_coach": ["review"],
-        "home_coach_no_seat": ["watch", "@HUB_OWNER"]
+        "home_coach_no_seat": ["watch", "@HUB_OWNER"],
+        "home_super_admin_no_seat": ["watch", "@HUB_OWNER"]
       }
     },
     {
@@ -288,12 +294,12 @@
         "operator_assigned": ["upload_asset", "score_live"],
         "dl_buyer": ["download"],
         "home_coach": ["watch", "@HUB_OWNER"],
-        "home_coach_over_limit": ["watch", "review", "read_analysis", "write_analysis"],
         "home_admin": ["watch", "@HUB_OWNER"],
         "home_player": ["watch"],
         "league_coach": ["review"],
         "league_admin": ["review"],
-        "home_coach_no_seat": ["watch", "@HUB_OWNER"]
+        "home_coach_no_seat": ["watch", "@HUB_OWNER"],
+        "home_super_admin_no_seat": ["watch", "@HUB_OWNER"]
       }
     },
     {
@@ -327,10 +333,38 @@
         "operator_assigned": ["upload_asset", "score_live"],
         "dl_buyer": ["download"],
         "home_coach": ["watch"],
-        "home_coach_over_limit": ["watch"],
         "home_admin": ["watch"],
         "home_player": ["watch"],
-        "home_coach_no_seat": ["watch"]
+        "home_coach_no_seat": ["watch"],
+        "home_super_admin_no_seat": ["watch"]
+      }
+    },
+    {
+      "name": "club, home club over its storage hours and shared with its league",
+      "game": {
+        "fixtureId": "f1",
+        "clientClubIds": ["spx"],
+        "analysisOwnerClubId": "spx",
+        "liveWindowOpen": true,
+        "uploadWindowOpen": true,
+        "visibility": "club",
+        "quotaHiddenForClubIds": ["spx"],
+        "sharedWithLeagueIds": ["isa"],
+        "extraClubLeagues": [["spx", "isa"]]
+      },
+      "allow": {
+        "toppa_admin": ["@ALL"],
+        "toppa_staff": ["@STAFF"],
+        "toppa_analyst": ["@ANALYST"],
+        "operator_assigned": ["upload_asset", "score_live"],
+        "dl_buyer": ["download"],
+        "home_coach": ["watch"],
+        "home_admin": ["watch"],
+        "home_player": ["watch"],
+        "home_coach_no_seat": ["watch"],
+        "home_super_admin_no_seat": ["watch"],
+        "league_coach": ["review"],
+        "league_admin": ["review"]
       }
     },
     {
@@ -349,10 +383,10 @@
         "toppa_staff": ["@STAFF"],
         "toppa_analyst": ["@ANALYST"],
         "home_coach": ["@HUB_OWNER"],
-        "home_coach_over_limit": ["review", "read_analysis", "write_analysis"],
         "home_admin": ["@HUB_OWNER"],
         "dl_buyer": ["download"],
-        "home_coach_no_seat": ["@HUB_OWNER"]
+        "home_coach_no_seat": ["@HUB_OWNER"],
+        "home_super_admin_no_seat": ["@HUB_OWNER"]
       }
     }
   ]

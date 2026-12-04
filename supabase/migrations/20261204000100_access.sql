@@ -1,15 +1,23 @@
 -- Access model: the ONE place Toppa's "who can do what to which game" rules live (ADR 0006).
--- Apps ask the database with public.can(); row-level security uses the same function.
+-- Apps ask the database with public.can(). Row-level security and hub_games() use set-based
+-- versions of the same rules for speed; the test suite proves, for every persona and game,
+-- that what RLS shows equals what can() and hub_games() allow, so they can't drift apart.
 -- Tested against packages/auth/test/policy-matrix.json (packages/auth/src/policy-matrix.test.ts).
 --
--- Only the tables the access rules need. Other columns arrive with the stage that needs them.
+-- A paid download includes watching: checkout writes both a 'watch' and a 'download'
+-- entitlement row, so can('watch') only ever needs to look for kind = 'watch'.
+--
+-- Note: user_id columns omit a hard FK to auth.users(id) here so PGlite runs the migration
+-- directly without mocking GoTrue internal tables; Stage 0 auth migration adds the FK or trigger.
 
 -- ── Organisations ────────────────────────────────────────────────────────────────────────
 
 create table public.clubs (
   id uuid primary key default gen_random_uuid(),
   code text not null unique check (code ~ '^[A-Za-z0-9]+$'),
-  name text not null
+  name text not null,
+  -- Maintained by the club package downloads counter (Stage 5); false once club limit is used.
+  within_download_limit boolean not null default true
 );
 
 create table public.leagues (
@@ -19,10 +27,12 @@ create table public.leagues (
 );
 
 create table public.club_leagues (
-  club_id uuid not null references public.clubs (id),
-  league_id uuid not null references public.leagues (id),
+  club_id uuid not null references public.clubs (id) on delete cascade,
+  league_id uuid not null references public.leagues (id) on delete cascade,
   primary key (club_id, league_id)
 );
+
+create index club_leagues_league_club_idx on public.club_leagues (league_id, club_id);
 
 -- One row per role a person holds. Toppa roles have no club; league_admin has a league.
 create table public.memberships (
@@ -32,14 +42,12 @@ create table public.memberships (
     role in ('toppa_admin', 'toppa_staff', 'toppa_analyst', 'operator',
              'club_admin', 'coach', 'player', 'league_admin')
   ),
-  club_id uuid references public.clubs (id),
-  league_id uuid references public.leagues (id),
+  club_id uuid references public.clubs (id) on delete cascade,
+  league_id uuid references public.leagues (id) on delete cascade,
   -- The club's one Super Admin (a club_admin) runs the club account and hands out seats.
   is_super_admin boolean not null default false,
   -- Free Toppa Live seat on paid games: coaches and club admins only, at most 5 per club.
   live_seat boolean not null default false,
-  -- Maintained by the downloads counter (Stage 5); false once the package limit is used.
-  within_download_limit boolean not null default true,
   check (
     case
       when role in ('club_admin', 'coach', 'player') then club_id is not null and league_id is null
@@ -52,20 +60,27 @@ create table public.memberships (
 );
 
 create index memberships_user_idx on public.memberships (user_id);
+create index memberships_club_idx on public.memberships (club_id) where club_id is not null;
+create index memberships_league_idx on public.memberships (league_id) where league_id is not null;
 
--- Exactly one Super Admin per club (the club can have none until it's set up).
+-- At most one Super Admin per club (none until the club account is set up).
 create unique index memberships_one_super_admin_per_club
   on public.memberships (club_id) where is_super_admin;
 
 create function public.enforce_live_seat_cap() returns trigger
-language plpgsql as $$
+language plpgsql
+set search_path = public, pg_temp as $$
 begin
-  if new.live_seat and (
-    select count(*) from public.memberships
-    where club_id = new.club_id and live_seat and id <> new.id
-  ) >= 5 then
-    raise exception 'club % already has 5 free Toppa Live seats', new.club_id
-      using errcode = 'check_violation';
+  if new.live_seat then
+    -- Lock the parent club row so concurrent transactions cannot exceed 5 seats.
+    perform 1 from public.clubs where id = new.club_id for update;
+    if (
+      select count(*) from public.memberships
+      where club_id = new.club_id and live_seat and id is distinct from new.id
+    ) >= 5 then
+      raise exception 'club % already has 5 free Toppa Live seats', new.club_id
+        using errcode = 'check_violation';
+    end if;
   end if;
   return new;
 end $$;
@@ -79,7 +94,7 @@ create trigger memberships_live_seat_cap
 create table public.fixtures (
   id uuid primary key default gen_random_uuid(),
   visibility text not null check (visibility in ('public', 'paid', 'club', 'private')),
-  -- Takedown (e.g. a child-safety request): only Toppa admin and staff can reach it.
+  -- Takedown (e.g. a child-safety request): only MFA-verified Toppa admin and staff can reach it.
   is_withdrawn boolean not null default false,
   -- Operators can score between these times and upload until uploads_until.
   live_from timestamptz,
@@ -88,43 +103,98 @@ create table public.fixtures (
   check (live_until is null or live_from is null or live_until > live_from)
 );
 
+create index fixtures_public_visible_idx
+  on public.fixtures (id) where not is_withdrawn and visibility = 'public';
+
 -- Clubs that booked Toppa for this game (one or both teams).
 create table public.fixture_clients (
-  fixture_id uuid not null references public.fixtures (id),
-  club_id uuid not null references public.clubs (id),
+  fixture_id uuid not null references public.fixtures (id) on delete cascade,
+  club_id uuid not null references public.clubs (id) on delete restrict,
   -- Over the club's storage hours after the 7-day grace: the game shows in the club's Hub
   -- as a locked, greyed-out card until footage is deleted or the club upgrades.
   hub_locked boolean not null default false,
+  locked_reason text check (locked_reason in ('storage_quota', 'manual')),
   primary key (fixture_id, club_id)
 );
+
+create index fixture_clients_club_fixture_idx on public.fixture_clients (club_id, fixture_id);
 
 -- Footage shared with another club or a whole league (review only, never analysis).
 create table public.fixture_shares (
   id uuid primary key default gen_random_uuid(),
-  fixture_id uuid not null references public.fixtures (id),
-  club_id uuid references public.clubs (id),
-  league_id uuid references public.leagues (id),
+  fixture_id uuid not null references public.fixtures (id) on delete cascade,
+  club_id uuid references public.clubs (id) on delete cascade,
+  league_id uuid references public.leagues (id) on delete cascade,
   check ((club_id is null) <> (league_id is null))
 );
+
+create index fixture_shares_fixture_idx on public.fixture_shares (fixture_id);
+create unique index fixture_shares_fixture_club_uidx
+  on public.fixture_shares (fixture_id, club_id) where club_id is not null;
+create unique index fixture_shares_fixture_league_uidx
+  on public.fixture_shares (fixture_id, league_id) where league_id is not null;
+create index fixture_shares_club_fixture_idx
+  on public.fixture_shares (club_id, fixture_id) where club_id is not null;
+create index fixture_shares_league_fixture_idx
+  on public.fixture_shares (league_id, fixture_id) where league_id is not null;
 
 -- What a person has bought, resolved to games (passes expand to one row per game).
 create table public.entitlements (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null,
-  fixture_id uuid not null references public.fixtures (id),
+  fixture_id uuid not null references public.fixtures (id) on delete restrict,
   kind text not null check (kind in ('watch', 'download')),
   created_at timestamptz not null default now()
 );
 
-create index entitlements_user_fixture_idx on public.entitlements (user_id, fixture_id);
+create unique index entitlements_user_fixture_kind_uidx
+  on public.entitlements (user_id, fixture_id, kind);
+create index entitlements_fixture_idx on public.entitlements (fixture_id);
 
 create table public.operator_assignments (
   user_id uuid not null,
-  fixture_id uuid not null references public.fixtures (id),
+  fixture_id uuid not null references public.fixtures (id) on delete cascade,
   primary key (user_id, fixture_id)
 );
 
--- ── The rules ────────────────────────────────────────────────────────────────────────────
+create index operator_assignments_fixture_idx on public.operator_assignments (fixture_id);
+
+-- ── Helper predicates & the rules ────────────────────────────────────────────────────────
+
+-- True only when signed in with MFA (aal2) as toppa_admin or toppa_staff.
+create function public.has_staff_access()
+returns boolean
+language sql stable security definer set search_path = public, pg_temp as $$
+  select coalesce(auth.jwt() ->> 'aal', 'aal1') = 'aal2'
+     and exists (
+       select 1 from public.memberships
+       where user_id = auth.uid() and role in ('toppa_admin', 'toppa_staff')
+     );
+$$;
+
+create function public.is_toppa_analyst()
+returns boolean
+language sql stable security definer set search_path = public, pg_temp as $$
+  select exists (
+    select 1 from public.memberships
+    where user_id = auth.uid() and role = 'toppa_analyst'
+  );
+$$;
+
+-- Club-level administration (members, 5 free Toppa Live seats, sharing, storage):
+-- allowed for MFA-verified Toppa admin/staff or that club's single Super Admin.
+create function public.can_manage_club(p_club uuid)
+returns boolean
+language sql stable security definer set search_path = public, pg_temp as $$
+  select public.has_staff_access()
+      or exists (
+        select 1 from public.memberships
+        where user_id = auth.uid()
+          and club_id = p_club
+          and role = 'club_admin'
+          and is_super_admin
+      );
+$$;
 
 -- Can the signed-in person do p_action to game p_fixture? p_owner_club says whose analysis,
 -- for read_analysis and write_analysis. Deny by default; an unknown action is an error.
@@ -133,6 +203,7 @@ returns boolean
 language plpgsql stable security definer set search_path = public, pg_temp as $$
 declare
   uid uuid := auth.uid();
+  has_mfa boolean := coalesce(auth.jwt() ->> 'aal', 'aal1') = 'aal2';
   f public.fixtures;
   is_admin boolean;
   is_staff boolean;
@@ -146,9 +217,20 @@ begin
   select * into f from public.fixtures where id = p_fixture;
   if not found then return false; end if;
 
-  is_admin := exists (select 1 from public.memberships where user_id = uid and role = 'toppa_admin');
-  is_staff := exists (select 1 from public.memberships where user_id = uid and role = 'toppa_staff');
-  is_analyst := exists (select 1 from public.memberships where user_id = uid and role = 'toppa_analyst');
+  -- Fast exit for anonymous visitors without touching memberships.
+  if uid is null then
+    return p_action = 'watch' and not f.is_withdrawn and f.visibility = 'public';
+  end if;
+
+  is_admin := has_mfa and exists (
+    select 1 from public.memberships where user_id = uid and role = 'toppa_admin'
+  );
+  is_staff := has_mfa and exists (
+    select 1 from public.memberships where user_id = uid and role = 'toppa_staff'
+  );
+  is_analyst := exists (
+    select 1 from public.memberships where user_id = uid and role = 'toppa_analyst'
+  );
 
   -- Withdrawn first, before any other rule.
   if f.is_withdrawn and not (is_admin or is_staff) then return false; end if;
@@ -159,7 +241,7 @@ begin
     if f.visibility = 'public' or is_staff or is_analyst then return true; end if;
     if f.visibility = 'paid' then
       return exists (select 1 from public.entitlements e
-                     where e.user_id = uid and e.fixture_id = f.id)
+                     where e.user_id = uid and e.fixture_id = f.id and e.kind = 'watch')
           or exists (select 1 from public.memberships m
                      join public.fixture_clients c on c.club_id = m.club_id and c.fixture_id = f.id
                      where m.user_id = uid and m.role in ('coach', 'club_admin') and m.live_seat);
@@ -175,17 +257,25 @@ begin
 
   when 'review' then
     -- Players wait for the Stage 5 privacy sign-off.
+    -- Note: a club whose own fixture_clients row is hub_locked cannot bypass its storage lock
+    -- via a club or league share on that same membership.
     return is_staff or is_analyst
       or exists (select 1 from public.memberships m
                  join public.fixture_clients c on c.club_id = m.club_id and c.fixture_id = f.id
                  where m.user_id = uid and m.role in ('coach', 'club_admin') and not c.hub_locked)
       or exists (select 1 from public.memberships m
                  join public.fixture_shares s on s.club_id = m.club_id and s.fixture_id = f.id
-                 where m.user_id = uid and m.role in ('coach', 'club_admin'))
+                 left join public.fixture_clients fc
+                   on fc.fixture_id = f.id and fc.club_id = m.club_id
+                 where m.user_id = uid and m.role in ('coach', 'club_admin')
+                   and coalesce(fc.hub_locked, false) = false)
       or exists (select 1 from public.memberships m
                  join public.club_leagues cl on cl.club_id = m.club_id
                  join public.fixture_shares s on s.league_id = cl.league_id and s.fixture_id = f.id
-                 where m.user_id = uid and m.role in ('coach', 'club_admin'))
+                 left join public.fixture_clients fc
+                   on fc.fixture_id = f.id and fc.club_id = m.club_id
+                 where m.user_id = uid and m.role in ('coach', 'club_admin')
+                   and coalesce(fc.hub_locked, false) = false)
       or exists (select 1 from public.memberships m
                  join public.fixture_shares s on s.league_id = m.league_id and s.fixture_id = f.id
                  where m.user_id = uid and m.role = 'league_admin');
@@ -203,8 +293,9 @@ begin
                  where e.user_id = uid and e.fixture_id = f.id and e.kind = 'download')
       or exists (select 1 from public.memberships m
                  join public.fixture_clients c on c.club_id = m.club_id and c.fixture_id = f.id
+                 join public.clubs clb on clb.id = c.club_id
                  where m.user_id = uid and m.role in ('coach', 'club_admin')
-                   and not c.hub_locked and m.within_download_limit);
+                   and not c.hub_locked and clb.within_download_limit);
 
   when 'download_original', 'manage_fixture' then
     return is_staff;
@@ -222,25 +313,83 @@ begin
   end case;
 end $$;
 
--- Games in the signed-in person's Analysis Hub. Locked games (club over its storage hours)
--- still appear, greyed out with a padlock, so the club knows they're there.
+-- Pure set-based Analysis Hub listing (zero per-row public.can() calls).
+-- Locked games (club over its storage hours) still appear with locked = true so the club sees them.
 create function public.hub_games()
 returns table (fixture_id uuid, locked boolean)
 language sql stable security definer set search_path = public, pg_temp as $$
-  select c.fixture_id, bool_and(c.hub_locked)
+  with viewer as (
+    select auth.uid() as uid
+    where auth.uid() is not null
+  ),
+  my_clubs as (
+    select m.club_id
+    from public.memberships m
+    join viewer v on v.uid = m.user_id
+    where m.role in ('coach', 'club_admin')
+  ),
+  my_leagues as (
+    select cl.league_id, cl.club_id
+    from public.club_leagues cl
+    join my_clubs mc on mc.club_id = cl.club_id
+  ),
+  candidate_access as (
+    select c.fixture_id, c.hub_locked as is_locked
+    from public.fixture_clients c
+    join my_clubs mc on mc.club_id = c.club_id
+    union all
+    select s.fixture_id, false as is_locked
+    from public.fixture_shares s
+    join my_clubs mc on mc.club_id = s.club_id
+    left join public.fixture_clients fc
+      on fc.fixture_id = s.fixture_id and fc.club_id = mc.club_id
+    where coalesce(fc.hub_locked, false) = false
+    union all
+    select s.fixture_id, false as is_locked
+    from public.fixture_shares s
+    join my_leagues ml on ml.league_id = s.league_id
+    left join public.fixture_clients fc
+      on fc.fixture_id = s.fixture_id and fc.club_id = ml.club_id
+    where coalesce(fc.hub_locked, false) = false
+    union all
+    select s.fixture_id, false as is_locked
+    from public.fixture_shares s
+    join public.memberships m on m.league_id = s.league_id
+    join viewer v on v.uid = m.user_id
+    where m.role = 'league_admin'
+  )
+  select ca.fixture_id, bool_and(ca.is_locked) as locked
+  from candidate_access ca
+  join public.fixtures f on f.id = ca.fixture_id
+  where not f.is_withdrawn
+  group by ca.fixture_id;
+$$;
+
+-- Set-based helper evaluated ONCE per SELECT on public.fixtures for non-staff signed-in users.
+create function public.readable_fixture_ids()
+returns setof uuid
+language sql stable security definer set search_path = public, pg_temp as $$
+  select h.fixture_id from public.hub_games() h
+  union
+  select e.fixture_id
+  from public.entitlements e
+  join public.fixtures f on f.id = e.fixture_id
+  where e.user_id = auth.uid()
+    and e.kind = 'watch'
+    and f.visibility = 'paid'
+    and not f.is_withdrawn
+  union
+  select c.fixture_id
   from public.memberships m
   join public.fixture_clients c on c.club_id = m.club_id
-  join public.fixtures f on f.id = c.fixture_id and not f.is_withdrawn
-  where m.user_id = auth.uid() and m.role in ('coach', 'club_admin')
-  group by c.fixture_id
-  union
-  select s.fixture_id, false
-  from public.fixture_shares s
-  join public.fixtures f on f.id = s.fixture_id and not f.is_withdrawn
-  where public.can('review', s.fixture_id)
-    and not exists (select 1 from public.memberships m
-                    join public.fixture_clients c on c.club_id = m.club_id
-                    where m.user_id = auth.uid() and c.fixture_id = s.fixture_id)
+  join public.fixtures f on f.id = c.fixture_id
+  where m.user_id = auth.uid()
+    and not f.is_withdrawn
+    and (
+      f.visibility = 'club'
+      or (f.visibility = 'private' and m.role in ('coach', 'club_admin'))
+      or (f.visibility = 'paid' and m.role in ('coach', 'club_admin') and m.live_seat)
+    );
 $$;
 
 -- ── Row-level security: deny by default; reads go through the same rules ────────────────
@@ -255,21 +404,61 @@ alter table public.fixture_shares enable row level security;
 alter table public.entitlements enable row level security;
 alter table public.operator_assignments enable row level security;
 
--- Club and league names are not secret.
+-- Note: club_leagues, fixture_clients, and fixture_shares intentionally have no client SELECT
+-- policies in Sprint 0 (deny-by-default; accessed via SECURITY DEFINER functions or server routes).
+
 create policy clubs_read on public.clubs for select using (true);
 create policy leagues_read on public.leagues for select using (true);
 
 create policy memberships_read_own on public.memberships for select
-  using (user_id = auth.uid());
+  using (user_id = (select auth.uid()));
 create policy entitlements_read_own on public.entitlements for select
-  using (user_id = auth.uid());
+  using (user_id = (select auth.uid()));
 create policy operator_assignments_read_own on public.operator_assignments for select
-  using (user_id = auth.uid());
+  using (user_id = (select auth.uid()));
 
 create policy fixtures_read on public.fixtures for select using (
-  public.can('watch', id) or public.can('review', id)
-  or exists (select 1 from public.hub_games() h where h.fixture_id = id)
+  (select public.has_staff_access())
+  or (
+    not is_withdrawn and (
+      visibility = 'public'
+      or (select public.is_toppa_analyst())
+      or (
+        (select auth.uid()) is not null
+        and id in (select public.readable_fixture_ids())
+      )
+    )
+  )
 );
 
 -- Writes happen only in server code using the service role, which bypasses RLS, after
--- checking can(). No insert/update/delete policies exist on purpose.
+-- checking can() / can_manage_club(). No insert/update/delete policies exist on purpose.
+
+do $$
+begin
+  if exists (select 1 from pg_roles where rolname = 'authenticated') then
+    revoke execute on function
+      public.can(text, uuid, uuid),
+      public.can_manage_club(uuid),
+      public.hub_games(),
+      public.readable_fixture_ids(),
+      public.has_staff_access(),
+      public.is_toppa_analyst()
+    from public;
+
+    -- readable_fixture_ids() is named in the fixtures_read policy, so every role that reads
+    -- fixtures must be allowed to run it (it returns nothing for anonymous visitors).
+    -- Without this, a logged-out visitor listing games gets "permission denied".
+    grant execute on function
+      public.can(text, uuid, uuid),
+      public.has_staff_access(),
+      public.is_toppa_analyst(),
+      public.readable_fixture_ids()
+    to anon, authenticated;
+
+    grant execute on function
+      public.can_manage_club(uuid),
+      public.hub_games()
+    to authenticated;
+  end if;
+end $$;
