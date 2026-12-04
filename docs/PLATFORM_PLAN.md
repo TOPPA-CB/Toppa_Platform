@@ -49,6 +49,8 @@ Game-day practice: staging before production; no deploys to Toppa Live or Toppa 
 - **Toppa Portal:** staff only; never linked from the Site; noindex; separate sign-in cookie; second factor for admin and staff.
 - **Accounts and billing:** each club or school has one **Super Admin** (a club admin) who runs the club account: members, the 5 free Toppa Live seats, sharing and storage. Packages per team per year with multi-team discounts; sign-in by email link, Google or password.
 - **Alerts:** stream dropped and upload missing go by SMS and to Monday; everything else by email.
+- **Brand:** from the Toppa brand book and supplied logo files. Font Geologica (self-hosted). Colours as drawn in the logo: azure `#0899F7`, red `#FB2434`, Carbon Black `#1E2124`. The book's listed Confidence Blue `#0052CC` is used for links and buttons on light backgrounds, where azure is too faint to read. Red marks live; it is never the main button colour. Logo files and their rules: `packages/ui/assets/` (traced from PNGs until the designer's vector originals arrive). Tokens and their readability test: `packages/ui/src/tokens.css`, `tokens.test.ts`.
+- **Light and dark mode:** every app and the Site offer Light, Dark and Match my device (default). The choice is remembered across all Toppa apps and applied before the page appears, so it never flashes the other theme.
 
 ## Open (ask Toppa before building)
 

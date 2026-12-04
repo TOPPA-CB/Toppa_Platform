@@ -1,7 +1,8 @@
 /**
  * The one "something went wrong" screen every app shows when a page fails. Rendered by each
  * app's error.tsx and global-error.tsx (which must be Client Components). Inline styles only:
- * global-error replaces the root layout, so the shared stylesheet may not be loaded.
+ * global-error replaces the root layout, so the shared stylesheet may not be loaded. Each colour
+ * falls back to the brand value via light-dark(), so it still follows light or dark mode.
  */
 export function ErrorScreen({
   product,
@@ -18,6 +19,7 @@ export function ErrorScreen({
     error instanceof Error && "digest" in error && typeof error.digest === "string"
       ? error.digest
       : undefined;
+  const muted = "var(--muted, light-dark(#5b6570, #a3abb3))";
   return (
     <main
       role="alert"
@@ -26,23 +28,25 @@ export function ErrorScreen({
         display: "grid",
         placeItems: "center",
         padding: 24,
-        background: "#0b0b0c",
-        color: "#f5f5f7",
-        fontFamily: 'ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
+        colorScheme: "light dark",
+        background: "var(--bg, light-dark(#ffffff, #1e2124))",
+        color: "var(--text, light-dark(#1e2124, #f5f7fa))",
+        fontFamily:
+          'var(--font-sans, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif)',
       }}
     >
       <div style={{ maxWidth: 420, textAlign: "center" }}>
-        <p style={{ letterSpacing: "0.04em", fontWeight: 700, margin: 0 }}>{product}</p>
+        <p style={{ fontWeight: 700, margin: 0 }}>{product}</p>
         <h1 style={{ fontSize: 22, margin: "16px 0 8px" }}>Something went wrong</h1>
-        <p style={{ color: "#a1a1aa", margin: "0 0 24px" }}>
+        <p style={{ color: muted, margin: "0 0 24px" }}>
           This page hit a problem. Nothing else is affected. Please try again.
         </p>
         <button
           type="button"
           onClick={() => retry()}
           style={{
-            background: "#f5f5f7",
-            color: "#0b0b0c",
+            background: "var(--accent, light-dark(#0052cc, #0899f7))",
+            color: "var(--on-accent, light-dark(#ffffff, #1e2124))",
             border: 0,
             borderRadius: 10,
             padding: "10px 20px",
@@ -53,7 +57,7 @@ export function ErrorScreen({
           Try again
         </button>
         {digest ? (
-          <p style={{ color: "#a1a1aa", fontSize: 12, marginTop: 24 }}>Reference: {digest}</p>
+          <p style={{ color: muted, fontSize: 12, marginTop: 24 }}>Reference: {digest}</p>
         ) : null}
       </div>
     </main>
