@@ -17,7 +17,7 @@ Every rule or decision is written in exactly **one** place. Everywhere else link
 | Why a past decision was made | `docs/adr/` (history: never edited to change a rule) |
 | Code to bring across from the old repo | `docs/SALVAGE.md` |
 
-**What wins when things disagree:** the plan, then the access migration, then this file, then `ARCHITECTURE.md`. The old `TOPPA-CB/live` repo is a parts bin, not a reference: only bring code across when it already meets these rules (see `docs/SALVAGE.md`), and never copy a pattern from it because "that's how it was done". If the plan is silent or unclear, stop and ask in the pull request. Don't invent product rules.
+**What wins when things disagree:** the plan, then the access migration, then this file, then `ARCHITECTURE.md`. The old `TOPPA-CB/live` repo and its Supabase project (TOPPA - Live2) are **a reference for what the product does and how its screens look**, and **a parts bin for code**: features and screens found there belong in the plan (if one is missing, add it to the plan in a pull request rather than building it quietly); code comes across only when it already meets these rules (see `docs/SALVAGE.md`); never copy a code pattern from it because "that's how it was done". If the plan is silent or unclear, stop and ask in the pull request. Don't invent product rules.
 
 ## 2. Repo map
 

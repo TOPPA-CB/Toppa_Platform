@@ -2,7 +2,7 @@
 
 Source: "Toppa Platform Plan v2" (4 Dec 2026), agreed with Toppa and reviewed by the development team. This file is the engineering summary agents build from. Where it disagrees with code or older docs, **this file wins** (see `AGENTS.md` section 1). Change it only through a reviewed pull request approved by Toppa.
 
-Nothing is live yet. This repo is a clean build of the whole platform, launched in stages (internally first). The earlier build, `TOPPA-CB/live`, is a parts bin: pieces that already meet these rules are brought across; the rest is left behind (see `docs/SALVAGE.md`).
+Nothing is live yet. This repo is a clean build of the whole platform, launched in stages (internally first). The earlier build, `TOPPA-CB/live` (data in the Supabase project TOPPA - Live2), is the reference for features and how screens look; its code is a parts bin: pieces that already meet these rules are brought across, the rest is left behind (see `docs/SALVAGE.md`).
 
 ## What Toppa is building
 
