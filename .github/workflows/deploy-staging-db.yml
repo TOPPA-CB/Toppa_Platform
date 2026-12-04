@@ -36,7 +36,7 @@ jobs:
       - if: env.SUPABASE_STAGING_DB_URL != ''
         uses: actions/checkout@v4
       - if: env.SUPABASE_STAGING_DB_URL != ''
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v6
         with:
           node-version-file: .nvmrc
       - name: Preview the migrations to apply
