@@ -5,7 +5,7 @@ alwaysApply: true
 
 Before changing any code, read `AGENTS.md` (section 1 says where every rule lives) and `docs/PLATFORM_PLAN.md`. They are the source of truth; this file only points to them.
 
-- The old `TOPPA-CB/live` repo is a parts bin, not a reference. Don't copy its patterns.
+- The old `TOPPA-CB/live` repo is the reference for features and how screens look, and a parts bin for code (`AGENTS.md` section 1). Match its look; don't copy its code patterns.
 - Use the shared packages: `@toppa/ui` for components and tokens, `@toppa/auth` for sign-in and `can()`, `@toppa/db` for IDs and `gameLabel()`. Never write access rules in TypeScript: they live in the database.
 - Claim the GitHub issue with the `cursor` label, work on a `cursor/...` branch, open a draft pull request early, never push to `main`, and don't commit to `claude/...` branches.
 - Run `npm run check` before asking for review.

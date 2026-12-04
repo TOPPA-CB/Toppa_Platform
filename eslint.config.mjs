@@ -12,13 +12,13 @@ const config = [
       // Rule 7: files over 500 lines fail. scripts/check-file-size.mjs warns from 350.
       "max-lines": ["error", { max: 500, skipBlankLines: true, skipComments: true }],
       // Servers run in UTC: a Saturday-morning Sydney game is still Friday there. Use ISO
-      // local date strings ("YYYY-MM-DD") or an Australia/Sydney-aware helper instead.
+      // local date strings ("YYYY-MM-DD") or a helper that takes the venue's IANA time zone instead.
       "no-restricted-properties": [
         "error",
         ...["getDate", "getDay", "getMonth", "getFullYear", "getHours"].map((property) => ({
           property,
           message:
-            "Local-time Date getters shift dates on UTC servers. Use ISO date strings or an Australia/Sydney-aware helper.",
+            "Local-time Date getters shift dates on UTC servers. Use ISO date strings or a helper that takes the venue's time zone.",
         })),
       ],
       // Rule 2/3: server-only secrets must never be read in client code.
