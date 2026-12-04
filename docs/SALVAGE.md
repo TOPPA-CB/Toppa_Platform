@@ -2,7 +2,7 @@
 
 Nothing is live yet, so this platform is a clean build. Pieces of the earlier build come across only when they already meet the rules in `AGENTS.md`, and are tidied as they move. Update the "Moved" column in the pull request that moves a piece.
 
-**Reviewed:** the old repo's `main` as of 18 Nov 2026: 276 source files, about 46,000 lines (app 8.4k, components 28.8k, lib 8.3k, a hand-written 1,210-line types file, 27 migrations). The 14 `cursor/...` branches were **not** reviewed: the Claude GitHub app no longer has access to `live`. Re-grant it (read-only is enough) to review them, or ask Cursor to list what each branch holds that `main` doesn't.
+**Reviewed:** the old repo's `main` as of 18 Nov 2026 (276 source files, about 46,000 lines: app 8.4k, components 28.8k, lib 8.3k, a hand-written 1,210-line types file, 27 migrations) and **all 15 other branches** (see "Old branches" below).
 
 **How to use this list:** when a stage starts, open the old file for reference, rewrite it into the right package to the rules, add tests, and never import from the old repo.
 
@@ -19,7 +19,7 @@ Nothing is live yet, so this platform is a clean build. Pieces of the earlier bu
 | `lib/bunny/signed-hls.ts` + test (408) | Bunny token-signed HLS URLs | `packages/bunny` | Sprint 0 (signed-playback proof) | **Remove the "unsigned" mode and the hard-coded CDN host**; signing is mandatory | |
 | `lib/bunny-vod.ts`: `signBunnyTusUpload`, `createBunnyVodVideo` | Browser-to-Bunny TUS upload with a server signature | `packages/bunny` | Stage 2 | Keep the signature pattern; drop the fallback to a session client when the service key is missing | |
 | `lib/analysis/rewrite-hls-playlist.ts` + test | HLS playlist rewriting | `packages/bunny` | Stage 5 | Only if still needed with signed URLs | |
-| `lib/analysis/sportscode-xml.ts` (165) | Sportscode XML parser | `packages/analysis` | Stage 5 | Fix: keep row colours (R,G,B are 0–65535; divide by 257), and re-import **replaces** codes | |
+| `lib/analysis/sportscode-xml.ts` (165) | Sportscode XML parser | `packages/analysis` | Stage 5 | Fix: keep row colours (Sportscode R,G,B are 16-bit, 0–65535; divide by 257 for 0–255), and re-import **replaces** codes | |
 | `components/ScorebugOverlay.tsx` | Client-side scorebug over clean video | `packages/player` | Stage 3 | Already the right pattern (graphics drawn in the browser) | |
 
 ## Rework (good ideas, wrong shape: rebuild using the old code as reference)
@@ -52,6 +52,30 @@ Nothing is live yet, so this platform is a clean build. Pieces of the earlier bu
 | `lib/fixture-label.ts` | Free-text label helpers | `gameLabel()` in `packages/db` (done) |
 | `app/analysis/*` routes using the old player, `app/api/analysis/hls` | Built on the old access checks | Stage 5 Hub |
 
+## Old branches
+
+Each branch's latest commit was checked against the old `main` history.
+
+| Branch | State | Unique work not on `main` | Verdict |
+|---|---|---|---|
+| `cursor/analysis-coach-parity` | Merged into `main` | None | Covered by the `main` review; safe to delete |
+| `cursor/block3-final-polish-6fc6` | Merged | None | Safe to delete |
+| `cursor/block3-finalisation-5f97` | Merged | None | Safe to delete |
+| `cursor/block3-streaming-ui-f374` | Merged | None | Safe to delete |
+| `cursor/bunny-vod-tus-upload` | Merged | None | Safe to delete (its upload signing is in the bring-across list) |
+| `cursor/checkpoint-pre-polish-1b8c` | Merged | None | Safe to delete |
+| `cursor/live2-realtime-sql-937b` | Merged | None | Safe to delete |
+| `cursor/preflight-audit-harden-878b` | Merged | None | Safe to delete |
+| `cursor/seed-demo-match-center-294b` | Merged | None | Safe to delete |
+| `cursor/supabase-publishable-key` | Merged | None | Safe to delete |
+| `cursor/toolbar-right-contact-4709` | Merged | None | Safe to delete |
+| `cursor/wave1-shared-media-contract` | Merged | None | Safe to delete |
+| `cursor/wave3-analysis-mvp` | Merged | None | Safe to delete |
+| `cursor/local-lead-ux-backup` | **Not merged** | One work-in-progress commit (2 Dec): a redesigned marketing landing page, new Academy and Help pages (`AcademyContent`, `HelpAccordion`, `MarketingShell`), footer and nav changes (about 750 lines) | **Keep** until the marketing-site question is decided; nothing in it belongs in Watch, Hub or Staff |
+| `claude/shared-rulebook` | Not merged (old repo PR #4) | Rulebook written for patching the old build | **Obsolete**: replaced by this repo's `AGENTS.md`. Close old PR #4 and delete the branch |
+
+Once the marketing decision is made, every old branch can be deleted; the old `main` stays as the reference copy.
+
 ## Open question for Toppa
 
-**Marketing site and Academy.** The old app also holds the commercial landing page, help pages, the camera-booking form and Academy. The plan's three apps don't include them. Options: keep them in the old `live` repo for now, add a small fourth app (`apps/site`) later, or use a website builder. Until decided, nothing marketing-related comes across.
+**Marketing site and Academy.** The old app also holds the commercial landing page, help pages, the camera-booking form and Academy (plus the unmerged redesign on `cursor/local-lead-ux-backup`). The plan's three apps don't include them. Options: keep them in the old `live` repo for now, add a small fourth app (`apps/site`) later, or use a website builder. Until decided, nothing marketing-related comes across.
