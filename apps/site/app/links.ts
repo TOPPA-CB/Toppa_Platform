@@ -1,4 +1,7 @@
-/** Where the "Sign in" menu sends people. Set per environment; defaults are the local dev ports. */
+/**
+ * Where the "Sign in" menu sends people. Set per environment; defaults are the local dev ports.
+ * Toppa Portal is staff-only and deliberately not listed on the public site.
+ */
 export const APP_LINKS = [
   {
     label: "Toppa Live",
@@ -9,11 +12,6 @@ export const APP_LINKS = [
     label: "Toppa Analysis Hub",
     detail: "For coaches and analysts",
     href: process.env.NEXT_PUBLIC_HUB_URL ?? "http://localhost:3001",
-  },
-  {
-    label: "Toppa Staff",
-    detail: "Ops, MCR and repository",
-    href: process.env.NEXT_PUBLIC_STAFF_URL ?? "http://localhost:3002",
   },
 ] as const;
 
