@@ -3,8 +3,10 @@ import type { ReactNode } from "react";
 import "@toppa/ui/tokens.css";
 
 export const metadata: Metadata = {
-  title: "Toppa Staff",
-  description: "Ops, MCR and the video repository for Toppa staff and operators.",
+  title: "Toppa Portal",
+  description: "Ops, MCR and the video repository. Toppa staff only.",
+  // Staff-only: keep it out of search engines. Sign-in and roles enforce access (Sprint 0).
+  robots: { index: false, follow: false },
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {

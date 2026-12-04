@@ -17,9 +17,10 @@ If the plan is silent or unclear, stop and ask in the pull request. Don't invent
 
 | Path | What it is | Deploys to |
 |---|---|---|
-| `apps/watch` | **Watch**: live streams and replays for parents, fans, public | Its own Vercel project |
-| `apps/hub` | **Hub**: review, analysis, stats for coaches, analysts, leagues | Its own Vercel project |
-| `apps/staff` | **Staff**: ops, MCR, repository for Toppa staff and operators | Its own Vercel project |
+| `apps/watch` | **Toppa Live**: live streams and replays for parents, fans, public | Its own Vercel project |
+| `apps/hub` | **Toppa Analysis Hub**: review, analysis, stats for coaches, analysts, leagues | Its own Vercel project |
+| `apps/staff` | **Toppa Portal**: ops, MCR, repository for Toppa staff and operators | Its own Vercel project |
+| `apps/site` | **Site**: the public front door at `toppa.com.au` (Home, Book a demo, Help, Privacy, Terms, Toppa Academy shell). Static pages and links only | Its own Vercel project |
 | `packages/ui` | Design tokens and shared components (one design system) | — |
 | `packages/auth` | Sign-in and the one access check, `can()` | — |
 | `packages/db` | Shared keys, game label, generated database types | — |
@@ -27,13 +28,27 @@ If the plan is silent or unclear, stop and ask in the pull request. Don't invent
 
 New outside services get their own package when their stage starts (e.g. `packages/bunny`, `packages/stripe`, `packages/monday`). Apps never call an outside API directly.
 
-Apps may import packages; packages never import apps; apps never import each other.
+Apps may import packages; packages never import apps; apps never import each other. **`apps/site` may import only `@toppa/ui`**: no database, sign-in, video or payments (lint-enforced, ADR 0004). Toppa Academy stays an empty shell until Toppa decides to build it.
+
+## Product names
+
+Anything people see (page titles, headings, menus, emails, help text) uses the product names. Code and docs may use the short names.
+
+| Product name (user-facing) | Short name in code and docs | Folder |
+|---|---|---|
+| **Toppa Live** | Watch | `apps/watch` |
+| **Toppa Analysis Hub** | Hub | `apps/hub` |
+| **Toppa Portal** | Staff | `apps/staff` |
+| **Toppa Academy** (shell) | Academy | `apps/site/app/academy` |
+| **Toppa Score** | Score | scorer screens in `apps/staff` (Stage 3) |
+
+Toppa Portal is for Toppa staff only. It is never linked from the public site, is marked noindex, and once sign-in lands (Sprint 0) every Portal page requires a Toppa role (`toppa_admin`, `toppa_staff`, `toppa_analyst` or `operator`).
 
 ## 3. Engineering rules (non-negotiable)
 
 A pull request that breaks one of these is not merged.
 
-1. **One codebase, three apps.** Shared code (UI, player, auth, database, one package per outside service) is written once. No second video player, no second sign-in, no second design system.
+1. **One codebase, separately deployed apps.** Shared code (UI, player, auth, database, one package per outside service) is written once. No second video player, no second sign-in, no second design system. An error in one app must never take down another.
 2. **Access is decided in the database, once.** Row-level security mirrors `packages/auth` `can()`. Pages never receive data the viewer isn't allowed to have; hiding things in the browser is not access control. Deny by default.
 3. **Video only plays through a short-lived signed link** issued by the server after `can()` says yes. No public Bunny libraries or streams; no raw Bunny IDs in pages or public API responses. Live streams use Bunny token auth refreshed silently by the player, so a 90-minute game never cuts out. Each account can watch on 2 screens at once.
 4. **Every external write is idempotent and logged.** Calls to Bunny, Stripe, Monday, Deputy and LIGR carry a key (fixture ID + action); running twice changes nothing. Payments unlock only on a verified, successful payment. Every change is written to the one events log.
@@ -64,13 +79,13 @@ Use the branded ID types in `packages/db/src/ids.ts`. Never store team or venue 
 ## 5. Product rules agents must not break
 
 - **Visibility is set once per game:** public, paid, club, private. Every app obeys the same setting via `can()`.
-- **Player names never appear on public or paid Watch pages.** Names appear only in the Hub to signed-in club members. A player's opt-out hides their name and stats everywhere without removing the game.
+- **Player names never appear on public or paid Toppa Live pages.** Names appear only in the Toppa Analysis Hub to signed-in club members. A player's opt-out hides their name and stats everywhere without removing the game.
 - **Graphics:** Toppa's own (direct) streams stay clean, with scorebugs and sponsor graphics drawn as a client-side overlay. LIGR programme feeds arrive with graphics burnt in; that's expected. Store the clean feed alongside where one exists.
 - **Paid ad-free** removes Toppa-inserted ads and page banners only.
 - **Storage hours:** every coach-visible camera angle counts; raw `_Part` files and duplicate clean/programme feeds don't count twice. Over the limit: 7-day grace with an upgrade banner, then the oldest unpinned games hide.
 - **Analysis:** Sportscode XML or any XML of the same shape. Clicking a code plays from its exact start with no jump-back. Re-importing an XML for the same game replaces its codes, never appends. Keep Sportscode row colours.
 - **Retired:** the old Laravel coaching app. Don't integrate with it.
-- User-facing copy is plain Australian English (organisation, analyse, colour, centre). The product name **Toppa Score** stays.
+- User-facing copy is plain Australian English (organisation, analyse, colour, centre), using the product names above.
 
 ## 6. How Claude and Cursor work together
 

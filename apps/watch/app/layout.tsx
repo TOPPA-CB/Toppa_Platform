@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import "@toppa/ui/tokens.css";
 
 export const metadata: Metadata = {
-  title: "Toppa Watch",
+  title: "Toppa Live",
   description: "Live streams and replays for parents, fans and the public.",
 };
 

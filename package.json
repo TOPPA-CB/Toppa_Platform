@@ -12,6 +12,7 @@
     "dev:watch": "npm run dev -w @toppa/watch",
     "dev:hub": "npm run dev -w @toppa/hub",
     "dev:staff": "npm run dev -w @toppa/staff",
+    "dev:site": "npm run dev -w @toppa/site",
     "build": "npm run build --workspaces --if-present",
     "lint": "eslint .",
     "typecheck": "npm run typecheck --workspaces --if-present",

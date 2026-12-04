@@ -18,6 +18,8 @@ Target architecture for the Toppa platform. The plan (`PLATFORM_PLAN.md`) says w
    └──────────────────────────────────┬──────────────────────────────┘
                                       │
                         Supabase (Postgres + RLS + Auth)  ── Stripe (payments, webhooks)
+
+   Site (toppa.com.au): static pages; Sign in links go to Toppa Live and Toppa Analysis Hub only (not the Portal); uses only the ui package
 ```
 
 ## Apps
@@ -27,8 +29,9 @@ Target architecture for the Toppa platform. The plan (`PLATFORM_PLAN.md`) says w
 | Watch | Parents, fans, public | Browse, buy passes, watch live and replays | Game-day traffic spikes; must keep running if Hub or Staff has a bad deploy |
 | Hub | Coaches, analysts, leagues | Review, codes, playlists, sharing, stats | Heavy UI; deploys often during analysis work |
 | Staff | Toppa staff, operators | Fixtures, MCR, uploads, repository, alerts | Internal tools; can change daily without risk to customers |
+| Site | Anyone (the public front door) | What Toppa does, book a demo, help, sign-in links; Toppa Academy shell | No data, sign-in, video or payments; nothing depends on it (ADR 0004) |
 
-All three use one Supabase project, one sign-in (cookie on the shared parent domain) and the same packages.
+Watch, Hub and Staff use one Supabase project, one sign-in (cookie on the shared parent domain) and the same packages. The Site uses only the design system.
 
 ## Access
 

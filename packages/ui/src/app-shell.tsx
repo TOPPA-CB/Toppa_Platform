@@ -1,11 +1,12 @@
 import type { ReactNode } from "react";
 
-export type AppName = "Watch" | "Hub" | "Staff";
+/** Product names shown to people (AGENTS.md, "Product names"). */
+export type AppName = "Live" | "Analysis Hub" | "Portal";
 
 const ACCENT: Record<AppName, string> = {
-  Watch: "var(--brand-live)",
-  Hub: "var(--brand-hub)",
-  Staff: "var(--brand-staff)",
+  Live: "var(--brand-live)",
+  "Analysis Hub": "var(--brand-hub)",
+  Portal: "var(--brand-staff)",
 };
 
 /** The one shell every app uses: header with the Toppa mark and app name, then content. */
