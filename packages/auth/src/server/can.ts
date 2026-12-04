@@ -20,6 +20,15 @@ export async function can(
   return !error && data === true;
 }
 
+/**
+ * True when the signed-in person is MFA-verified Toppa staff or admin, or the club's Super
+ * Admin: who may change the club's members, free seats, sharing and storage.
+ */
+export async function canManageClub(supabase: SupabaseClient, clubId: string): Promise<boolean> {
+  const { data, error } = await supabase.rpc("can_manage_club", { p_club: clubId });
+  return !error && data === true;
+}
+
 export interface HubGame {
   fixtureId: string;
   /** Club over its storage hours: show a greyed-out card with a padlock, no playback. */

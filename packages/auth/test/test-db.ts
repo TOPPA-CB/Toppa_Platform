@@ -34,6 +34,7 @@ export async function openTestDb(): Promise<TestDb> {
   await client.exec(`
     drop schema if exists public cascade;
     drop schema if exists auth cascade;
+    drop schema if exists app_hidden cascade;
     create schema public;`);
   return client;
 }
@@ -53,7 +54,8 @@ export async function connect(url: string): Promise<TestDb> {
   };
 }
 
-/** Stand-ins for what Supabase provides: its two API roles and auth.uid() / auth.jwt(). */
+/** Stand-ins for what Supabase provides: its API roles (anon, authenticated, and the
+ * server's service_role, which bypasses RLS) and auth.uid() / auth.jwt(). */
 export const AUTH_STUB = `
   do $$
   begin
@@ -63,15 +65,22 @@ export const AUTH_STUB = `
     if not exists (select 1 from pg_roles where rolname = 'authenticated') then
       create role authenticated nologin;
     end if;
+    if not exists (select 1 from pg_roles where rolname = 'service_role') then
+      create role service_role nologin bypassrls;
+    end if;
   end $$;
   create schema auth;
   create function auth.jwt() returns jsonb language sql stable as
     $$ select coalesce(nullif(current_setting('request.jwt.claims', true), ''), '{}')::jsonb $$;
   create function auth.uid() returns uuid language sql stable as
     $$ select nullif(auth.jwt() ->> 'sub', '')::uuid $$;
-  grant usage on schema auth to anon, authenticated;`;
+  grant usage on schema auth to anon, authenticated;
+  -- Like hosted Supabase: every new function in public is executable by the API roles
+  -- unless the migration takes that away. The tests prove ours does.
+  alter default privileges in schema public grant execute on functions to anon, authenticated;`;
 
 /** Supabase grants table access to its API roles; RLS then decides which rows. */
 export const API_GRANTS = `
-  grant usage on schema public to anon, authenticated;
-  grant select on all tables in schema public to anon, authenticated;`;
+  grant usage on schema public to anon, authenticated, service_role;
+  grant select on all tables in schema public to anon, authenticated;
+  grant all on all tables in schema public to service_role;`;

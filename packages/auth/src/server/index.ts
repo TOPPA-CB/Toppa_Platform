@@ -32,7 +32,7 @@ export async function getServerSupabase() {
   });
 }
 
-export { can, hubGames, type HubGame } from "./can";
+export { can, canManageClub, hubGames, type HubGame } from "./can";
 export {
   issuePlaybackSession,
   playbackExpiry,
