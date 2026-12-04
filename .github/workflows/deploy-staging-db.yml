@@ -24,8 +24,10 @@ jobs:
     timeout-minutes: 10
     environment: staging
     env:
-      # Set as a secret on the GitHub "staging" environment: the staging project's direct
-      # Postgres connection string. Staging only; production is never migrated from here.
+      # Set as a secret on the GitHub "staging" environment: the staging project's Session
+      # pooler connection string (port 5432). Not the Direct one: that is IPv6-only and GitHub's
+      # runners only have IPv4. Staging only; production is never migrated from here.
+      # Staging project: "Toppa Platform - Staging", ref fmfnclnwzmvtlaimnust (Sydney).
       SUPABASE_STAGING_DB_URL: ${{ secrets.SUPABASE_STAGING_DB_URL }}
       # Pinned so a new CLI release can't change how migrations are applied.
       SUPABASE_CLI: supabase@3.5.0
