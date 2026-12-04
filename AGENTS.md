@@ -20,6 +20,7 @@ If the plan is silent or unclear, stop and ask in the pull request. Don't invent
 | `apps/watch` | **Watch**: live streams and replays for parents, fans, public | Its own Vercel project |
 | `apps/hub` | **Hub**: review, analysis, stats for coaches, analysts, leagues | Its own Vercel project |
 | `apps/staff` | **Staff**: ops, MCR, repository for Toppa staff and operators | Its own Vercel project |
+| `apps/site` | **Site**: the public front door at `toppa.com.au` (Home, Book a demo, Help, Privacy, Terms, Toppa Academy shell). Static pages and links only | Its own Vercel project |
 | `packages/ui` | Design tokens and shared components (one design system) | — |
 | `packages/auth` | Sign-in and the one access check, `can()` | — |
 | `packages/db` | Shared keys, game label, generated database types | — |
@@ -27,13 +28,13 @@ If the plan is silent or unclear, stop and ask in the pull request. Don't invent
 
 New outside services get their own package when their stage starts (e.g. `packages/bunny`, `packages/stripe`, `packages/monday`). Apps never call an outside API directly.
 
-Apps may import packages; packages never import apps; apps never import each other.
+Apps may import packages; packages never import apps; apps never import each other. **`apps/site` may import only `@toppa/ui`**: no database, sign-in, video or payments (lint-enforced, ADR 0004). Toppa Academy stays an empty shell until Toppa decides to build it.
 
 ## 3. Engineering rules (non-negotiable)
 
 A pull request that breaks one of these is not merged.
 
-1. **One codebase, three apps.** Shared code (UI, player, auth, database, one package per outside service) is written once. No second video player, no second sign-in, no second design system.
+1. **One codebase, separately deployed apps.** Shared code (UI, player, auth, database, one package per outside service) is written once. No second video player, no second sign-in, no second design system. An error in one app must never take down another.
 2. **Access is decided in the database, once.** Row-level security mirrors `packages/auth` `can()`. Pages never receive data the viewer isn't allowed to have; hiding things in the browser is not access control. Deny by default.
 3. **Video only plays through a short-lived signed link** issued by the server after `can()` says yes. No public Bunny libraries or streams; no raw Bunny IDs in pages or public API responses. Live streams use Bunny token auth refreshed silently by the player, so a 90-minute game never cuts out. Each account can watch on 2 screens at once.
 4. **Every external write is idempotent and logged.** Calls to Bunny, Stripe, Monday, Deputy and LIGR carry a key (fixture ID + action); running twice changes nothing. Payments unlock only on a verified, successful payment. Every change is written to the one events log.
