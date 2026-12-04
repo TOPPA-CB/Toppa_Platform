@@ -79,3 +79,13 @@ Once the marketing decision is made, every old branch can be deleted; the old `m
 ## Open question for Toppa
 
 **Marketing site and Academy.** The old app also holds the commercial landing page, help pages, the camera-booking form and Academy (plus the unmerged redesign on `cursor/local-lead-ux-backup`). The plan's three apps don't include them. Options: keep them in the old `live` repo for now, add a small fourth app (`apps/site`) later, or use a website builder. Until decided, nothing marketing-related comes across.
+
+## Other Toppa repos (reference and parts)
+
+| Repo and file | What it is | Goes to | Stage | Notes |
+|---|---|---|---|---|
+| `TOPPA-CB/cricket`: `playhq_scraper.py`, `capture_playhq.py` | PlayHQ match reader (ball-by-ball, line-ups) using a headless browser | A server job behind `@toppa/integrations` | 1 (fixtures) and 5 (cricket coding) | Python prototype: port to TypeScript or run as a separate worker; check PlayHQ's terms or ask for API access before relying on scraping |
+| `TOPPA-CB/cricket`: `xml_merger.py`, `team_codes.json` | Merges PlayHQ deliveries onto an empty Sportscode timeline; team-name → code map | `packages/analysis`; team codes → the `codes` table | 5 | Team codes become aliases in the one code list |
+| `TOPPA-CB/monday_scheduling` | The ops engine: Grounds Directory, venue aliases, Crew Directory and Pay Matrix in Monday, Deputy shift notes | Stays a separate tool | 1–2c | Holds staff personal data in `data/` (gitignored): never copy it here. The platform stores only Monday item IDs and ground codes |
+| Fixture reader and team list reader prototypes | Draw and team-list readers | Stage 1 import (dry-run first) | 1 | Location to confirm with Toppa |
+
