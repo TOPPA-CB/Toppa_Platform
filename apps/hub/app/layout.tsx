@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import "@toppa/ui/tokens.css";
 
 export const metadata: Metadata = {
-  title: "Toppa Hub",
+  title: "Toppa Analysis Hub",
   description: "Review, analysis and stats for coaches, analysts and leagues.",
 };
 

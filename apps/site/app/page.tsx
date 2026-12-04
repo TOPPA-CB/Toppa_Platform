@@ -4,8 +4,8 @@ import Link from "next/link";
 // cursor/local-lead-ux-backup branch, trimmed to these sections.
 const SECTIONS = [
   { title: "Film", body: "Trained Toppa operators film and score your games." },
-  { title: "Watch", body: "Live streams and replays for families and fans." },
-  { title: "Analyse", body: "Coaching review, sharing and stats for your teams." },
+  { title: "Toppa Live", body: "Live streams and replays for families and fans." },
+  { title: "Toppa Analysis Hub", body: "Coaching review, sharing and stats for your teams." },
 ] as const;
 
 export default function Home() {
