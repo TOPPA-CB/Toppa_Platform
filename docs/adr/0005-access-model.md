@@ -16,7 +16,7 @@ The first `can()` used one broad "manage" action and shared every game with both
 
 | Action | Who |
 |---|---|
-| `watch` | public: everyone. paid: buyers of the game or its download, plus coaches and club admins of a client club. club: members of a client club. private: coaches and club admins of a client club. Toppa staff and analysts always. |
+| `watch` | public: everyone. paid: buyers of the game or its download, plus up to 5 coaches or club admins per client club who hold a free Toppa Live seat (players and parents buy). club: members of a client club. private: coaches and club admins of a client club. Toppa staff and analysts always. |
 | `review` (Hub) | Coaches and club admins of a **client club** (each game lists its clients; sometimes only one team books), of a club the game is shared with, or of any club in a league it is shared with; league admins of that league; Toppa staff and analysts. Players wait for Stage 5. |
 | `read_analysis` / `write_analysis` | The club that owns the analysis (`analysisOwnerClubId`) plus Toppa analysts (write) and staff (read). Opposition and league viewers get footage, never codes. |
 | `download` | Toppa roles; download buyers; client-club coaches and admins within their download limit. |
@@ -27,5 +27,5 @@ The first `can()` used one broad "manage" action and shared every game with both
 
 ## Consequences
 
-- `packages/auth/test/policy-matrix.json` lists the expected answer for 17 personas × 11 games × 9 actions. Vitest runs it against `can()`; the same file will be run against Postgres row-level security in Sprint 0, so both agree.
+- `packages/auth/test/policy-matrix.json` lists the expected answer for 18 personas × 12 games × 9 actions. Vitest runs it against `can()`; the same file will be run against Postgres row-level security in Sprint 0, so both agree.
 - Changing a rule means changing the matrix in the same pull request.

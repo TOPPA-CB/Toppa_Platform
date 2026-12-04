@@ -42,7 +42,7 @@ Game-day practice: staging before production; no deploys to Toppa Live or Toppa 
 - **Capture:** modes per competition: LIGR, Direct, Upload. Every LIGR game also records to Toppa. Clean feed via LiveU cloud split, card upload as fallback. Operators score every event. Ref mic as a second audio track. Multi-camera for certain clients.
 - **Repository:** staff-only; footage stored once with grants; originals download for staff only; raw parts kept one season.
 - **Storage:** 30/100/200-hour tiers per team; every coach-visible angle counts; raw parts and duplicate feeds don't count twice; 7-day grace over the limit, then the club's **newest** unpinned games hide from that club in the Hub, which pushes it to delete old footage or upgrade. Toppa Live buyers keep access.
-- **Toppa Live:** visibility set once per game; passes per game, tournament, season and finals; paid downloads; sponsor slots with paid ad-free; client shares on net receipts (after GST, Stripe fees, refunds), paid by monthly statement; client sites on Toppa subdomains first.
+- **Toppa Live:** visibility set once per game; passes per game, tournament, season and finals; paid downloads; sponsor slots with paid ad-free; each client club gets up to 5 free seats for its coaches and admins on paid games (players and parents buy); client shares on net receipts (after GST, Stripe fees, refunds), paid by monthly statement; client sites on Toppa subdomains first.
 - **Toppa Analysis Hub:** separate app from Toppa Live; Sportscode or same-shape XML; each game lists the clubs that booked it (one or both teams), and only those clubs see it unless it is shared; a league share reaches every signed-in coach and club admin in that league; footage shared, analysis private to the club that owns it; coaches download the joined file within limits; coaches and admins first, then players.
 - **Toppa Portal:** staff only; never linked from the Site; noindex; separate sign-in cookie; second factor for admin and staff.
 - **Accounts and billing:** packages per team per year with multi-team discounts; sign-in by email link, Google or password.
@@ -51,7 +51,6 @@ Game-day practice: staging before production; no deploys to Toppa Live or Toppa 
 ## Open (ask Toppa before building)
 
 - Web addresses for the apps (e.g. `live.`/`analysis.`/`portal.toppa.com.au`).
-- Do the client clubs' own members (players, parents) watch paid games free, or buy a pass? (`can()` currently lets only their coaches and admins in free.)
 - How pass revenue splits between clubs (before Stage 4).
 - Per-competition packages.
 - Download limits and add-on price; sponsor slot format; ad-free price.
