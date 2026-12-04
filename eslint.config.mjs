@@ -9,8 +9,18 @@ const config = [
   {
     settings: { next: { rootDir: ["apps/watch/", "apps/hub/", "apps/staff/", "apps/site/"] } },
     rules: {
-      // Rule 7: keep files small. Warn early, the CI fails on warnings.
-      "max-lines": ["warn", { max: 400, skipBlankLines: true, skipComments: true }],
+      // Rule 7: files over 500 lines fail. scripts/check-file-size.mjs warns from 350.
+      "max-lines": ["error", { max: 500, skipBlankLines: true, skipComments: true }],
+      // Servers run in UTC: a Saturday-morning Sydney game is still Friday there. Use ISO
+      // local date strings ("YYYY-MM-DD") or an Australia/Sydney-aware helper instead.
+      "no-restricted-properties": [
+        "error",
+        ...["getDate", "getDay", "getMonth", "getFullYear", "getHours"].map((property) => ({
+          property,
+          message:
+            "Local-time Date getters shift dates on UTC servers. Use ISO date strings or an Australia/Sydney-aware helper.",
+        })),
+      ],
       // Rule 2/3: server-only secrets must never be read in client code.
       "no-restricted-syntax": [
         "error",
@@ -24,7 +34,12 @@ const config = [
     },
   },
   {
-    files: ["packages/*/src/server/**", "apps/*/app/api/**"],
+    // Generated files and tests may be long; tests may use Date freely.
+    files: ["**/*.generated.ts", "**/database.types.ts", "**/*.test.ts"],
+    rules: { "max-lines": "off", "no-restricted-properties": "off" },
+  },
+  {
+    files: ["packages/*/src/server/**", "packages/integrations/**", "apps/*/app/api/**"],
     rules: { "no-restricted-syntax": "off" },
   },
   {

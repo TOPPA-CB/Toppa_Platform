@@ -1,13 +1,16 @@
 /**
  * Game label: YYMMDD_Sport_Comp_Round_HOMEvAWAY_Grade (docs/PLATFORM_PLAN.md, "Naming").
  *
- * Generated from a fixture, never typed. Asset files append [_Role][_Part] (see assetLabel).
- * Grade = the client team's grade. The other side's grade is added to its own code with a
- * hyphen only when it differs, e.g. SPC-4XVvSPX_3XV when SPX (3XV) is the client.
- * With no client, the home team's grade is used.
+ * Generated from a fixture, never typed. Grade = the client team's grade. The other side's
+ * grade is added to its own code with a hyphen only when it differs, e.g. SPC-4XVvSPX_3XV
+ * when SPX (3XV) is the client. When both teams or neither are clients, the home team's
+ * grade is used.
+ *
+ * Labels are for people: screens, download filenames and Monday. They are NOT storage keys.
+ * Files in Bunny Storage live at immutable UUID paths, `/{fixture_id}/{asset_id}.mp4`
+ * (raw camera parts under `raw/{fixture_id}/`), so relabelling a game never moves a file.
  */
 
-export type RoundKind = "round" | "trial" | "final";
 export type FinalCode = "QF" | "SF" | "PF" | "GF" | "F1";
 
 export interface Side {
@@ -18,8 +21,11 @@ export interface Side {
 }
 
 export interface GameLabelInput {
-  /** Kick-off date (local date of the game). */
-  date: Date;
+  /**
+   * The game's local calendar date in Australia, as "YYYY-MM-DD". A string, not a Date:
+   * servers run in UTC, where a Saturday-morning Sydney game is still Friday.
+   */
+  date: string;
   /** Sport code from the code list, e.g. "Ru". */
   sport: string;
   /** Competition code, e.g. "ISA". */
@@ -27,13 +33,14 @@ export interface GameLabelInput {
   round: { kind: "round" | "trial"; number: number } | { kind: "final"; code: FinalCode };
   home: Side;
   away: Side;
-  /** Which side is Toppa's client, if any. */
-  client?: "home" | "away";
+  /** Which team booked Toppa for this game. "both" and "none" use the home team's grade. */
+  client?: "home" | "away" | "both" | "none";
   /** Tie-breaker when two games would share a label: duplicate (D) or second game (G). */
   repeat?: { kind: "D" | "G"; number: number };
 }
 
 const CODE = /^[A-Za-z0-9]+$/;
+const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 function assertCode(value: string, field: string): string {
   if (!CODE.test(value)) {
@@ -54,8 +61,16 @@ export function roundCode(round: GameLabelInput["round"]): string {
   return `${round.kind === "trial" ? "T" : "R"}${pad2(round.number)}`;
 }
 
-export function dateCode(date: Date): string {
-  return `${pad2(date.getFullYear() % 100)}${pad2(date.getMonth() + 1)}${pad2(date.getDate())}`;
+/** "2026-05-09" → "260509". Pure string work: no Date, so no time-zone shifts. */
+export function dateCode(isoDate: string): string {
+  const m = ISO_DATE.exec(isoDate);
+  const [, y, mo, d] = m ?? [];
+  const month = Number(mo);
+  const day = Number(d);
+  if (!y || month < 1 || month > 12 || day < 1 || day > 31) {
+    throw new Error(`game label: date "${isoDate}" must be a calendar date like 2026-05-09`);
+  }
+  return `${y.slice(2)}${mo}${d}`;
 }
 
 export function gameLabel(input: GameLabelInput): string {
@@ -86,7 +101,11 @@ export function gameLabel(input: GameLabelInput): string {
 
 export type AssetRole = "PGM" | "CLEAN" | "CAM" | "ANGLE" | "REF";
 
-/** File label for one asset of a game: {gameLabel}[_Role][_Part]. */
+/**
+ * Display label and download filename for one file of a game: {gameLabel}[_Role][_Part].
+ * Never used as a storage key (see the note at the top of this file).
+ */
 export function assetLabel(game: string, role?: AssetRole, part?: string): string {
+  if (part !== undefined) assertCode(part, "part");
   return [game, role, part].filter(Boolean).join("_");
 }

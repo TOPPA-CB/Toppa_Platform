@@ -19,8 +19,9 @@
     "test": "vitest run",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "check": "npm run format:check && npm run lint && npm run typecheck && npm run test && npm run build",
-    "prepare": "husky"
+    "check": "npm run format:check && npm run lint && npm run check:size && npm run typecheck && npm run test && npm run build",
+    "prepare": "husky",
+    "check:size": "node scripts/check-file-size.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.20.7",
